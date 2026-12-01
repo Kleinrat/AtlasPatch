@@ -2,3 +2,4 @@ _build/
 .mooncakes/
 __pycache__/
 out/
+studio/AtlasPatch-Studio.html

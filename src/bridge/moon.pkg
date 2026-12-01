@@ -4,5 +4,7 @@ import {
 }
 
 options(
-  link: { "js": { "exports": [ "layout_json" ], "format": "esm" } },
+  link: { "js": { "format": "esm" } },
 )
+
+pkgtype(kind: "foreign_library")

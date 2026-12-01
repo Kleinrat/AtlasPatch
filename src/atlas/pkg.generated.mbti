@@ -6,7 +6,11 @@ import {
 }
 
 // Values
+pub fn diff_layout(Layout, Layout) -> Result[LayoutDiff, String]
+
 pub fn pack(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[Layout, String]
+
+pub fn validate_layout(Layout) -> Result[Unit, String]
 
 // Errors
 
@@ -18,8 +22,18 @@ pub(all) struct Layout {
   pages : Int32
   placements : Array[Placement]
 }
-pub fn Layout::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Layout::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Layout::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub(all) struct LayoutDiff {
+  retained : Int32
+  added : Array[String]
+  removed : Array[String]
+  moved : Array[String]
+  resized : Array[String]
+}
+pub fn LayoutDiff::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct Placement {
@@ -30,7 +44,7 @@ pub(all) struct Placement {
   w : Int32
   h : Int32
 }
-pub fn Placement::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Placement::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Placement::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson, @json.ToJson)
@@ -39,7 +53,7 @@ pub(all) struct Sprite {
   w : Int32
   h : Int32
 }
-pub fn Sprite::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Sprite::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Sprite::to_json(Self) -> @json.Json
 
 // Type aliases

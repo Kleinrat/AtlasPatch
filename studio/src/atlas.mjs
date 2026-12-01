@@ -1,0 +1,239 @@
+// Shared byte-exact PNG and atlas operations for Node.js and the offline viewer.
+export function createKit(pngModule, Zip, validateJSON) {
+  const PNG = pngModule.PNG || pngModule;
+  const BufferType = new PNG({width:1,height:1}).data.constructor;
+  const encoder = new TextEncoder();
+  const atlasFormat = "atlaspatch/1", patchFormat = "atlaspatch-delta/1";
+  const assert = (ok, message) => { if (!ok) throw new Error(message); };
+  const integer = n => Number.isSafeInteger(n);
+  const compareID = (a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  const utf8 = s => encoder.encode(s);
+  const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
+    b=>b.toString(16).padStart(2,"0")).join("");
+  function layout(raw) {
+    if (validateJSON) {
+      const error=JSON.parse(validateJSON(JSON.stringify(raw)));
+      assert(!error,error?.error || "图集布局无效");
+      const {width,height,pages}=raw;
+      const placements=raw.placements.map(({id,page,x,y,w,h})=>({id,page,x,y,w,h})).sort(compareID);
+      return {width,height,pages,placements};
+    }
+    assert(raw && integer(raw.width) && integer(raw.height) && raw.width>0 && raw.height>0 &&
+      raw.width<=16384 && raw.height<=16384 && integer(raw.pages) && raw.pages>=0 &&
+      raw.pages<=65536 && Array.isArray(raw.placements),"图集页面信息无效");
+    const {width,height,pages}=raw, seen=new Set(), rows=new Map();
+    const placements=raw.placements.map(p=>{
+      const {id,page,x,y,w,h}=p;
+      assert(typeof id==="string" && id.length && !seen.has(id),"素材 ID 为空或重复");
+      assert([page,x,y,w,h].every(integer) && page>=0 && page<pages && x>=0 && y>=0 &&
+        w>0 && h>0 && x+w<=width && y+h<=height,"素材位置越界："+id);
+      const list=rows.get(page)||[];
+      assert(!list.some(q=>x<q.x+q.w && q.x<x+w && y<q.y+q.h && q.y<y+h),"素材重叠："+id);
+      const entry={id,page,x,y,w,h};
+      seen.add(id);list.push(entry);rows.set(page,list);return entry;
+    }).sort(compareID);
+    return {width,height,pages,placements};
+  }
+  function blank(w,h) {return {width:w,height:h,data:new Uint8Array(w*h*4)};}
+  function decode(bytes) {
+    const p=PNG.sync.read(BufferType.from(bytes));
+    return {width:p.width,height:p.height,data:new Uint8Array(p.data)};
+  }
+  function encode(p) {
+    return new Uint8Array(PNG.sync.write({width:p.width,height:p.height,data:BufferType.from(p.data)},
+      {colorType:6,inputColorType:6,inputHasAlpha:true}));
+  }
+  function copyRect(src,dst,x,y,w,h,tx,ty) {
+    for(let row=0;row<h;row++){
+      const i=((y+row)*src.width+x)*4;
+      dst.data.set(src.data.subarray(i,i+w*4),((ty+row)*dst.width+tx)*4);
+    }
+  }
+  function crop(src,r){const img=blank(r.w,r.h);copyRect(src,img,r.x,r.y,r.w,r.h,0,0);return img;}
+  function validated(raw,images){
+    const plan=layout(raw);
+    assert(Array.isArray(images)&&images.length===plan.pages,"PNG 页数与清单不一致");
+    for(const img of images) assert(img.width===plan.width && img.height===plan.height &&
+      img.data.length===img.width*img.height*4,"PNG 尺寸与清单不一致");
+    return {layout:plan,images};
+  }
+  async function identity(atlas){
+    const hashes=[];
+    for(const img of atlas.images) hashes.push(await sha(img.data));
+    return sha(utf8(JSON.stringify([layout(atlas.layout),hashes])));
+  }
+  async function readAtlas(read) {
+    const raw=JSON.parse(new TextDecoder().decode(await read("atlas.json")));
+    assert(raw.format===atlasFormat,"需要 AtlasPatch 的 atlas.json");
+    const plan=layout(raw.layout),images=[];
+    for(let i=0;i<plan.pages;i++) images.push(decode(await read("page-"+i+".png")));
+    return validated(plan,images);
+  }
+  function fromFiles(files){
+    const list=Array.from(files);
+    const manifests=list.filter(f=>f.name==="atlas.json");
+    assert(manifests.length===1,"请选择只含一份 atlas.json 的打包结果目录");
+    const path=f=>f.webkitRelativePath||f.name;
+    const prefix=path(manifests[0]).slice(0,-10);
+    const byPath=new Map(list.map(f=>[path(f),f]));
+    return readAtlas(async name=>{const f=byPath.get(prefix+name);assert(f,"缺少 "+name);return new Uint8Array(await f.arrayBuffer());});
+  }
+  const archiveDate=new Date(Date.UTC(2000,0,1,12));
+  function add(zip,name,bytes){zip.file(name,bytes,{date:archiveDate,createFolders:false});}
+  async function writeAtlas(atlas){
+    const zip=new Zip();
+    add(zip,"atlas.json",JSON.stringify({format:atlasFormat,layout:layout(atlas.layout)}));
+    atlas.images.forEach((p,i)=>add(zip,"page-"+i+".png",encode(p)));
+    return zip.generateAsync({type:"uint8array",compression:"STORE"});
+  }
+  function compatible(a,b){assert(a.layout.width===b.layout.width && a.layout.height===b.layout.height,"新旧图集的页面尺寸必须一致");}
+  function changed(a,b) {
+    const W=a.width,H=a.height,mask=new Uint8Array(W*H);
+    let count=0;
+    const words=data=>{
+      const aligned=data.byteOffset%4===0?data:data.slice();
+      return new Uint32Array(aligned.buffer,aligned.byteOffset,W*H);
+    };
+    const av=words(a.data),bv=words(b.data);
+    for(let i=0;i<mask.length;i++) if(av[i]!==bv[i]) {mask[i]=1;count++;}
+    return {mask,count};
+  }
+  function regions(mask,W,H,tile) {
+    const cols=Math.ceil(W/tile),rows=Math.ceil(H/tile),dirty=new Uint8Array(cols*rows);
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(mask[y*W+x]) dirty[(y/tile|0)*cols+(x/tile|0)]=1;
+    const done=[];let prev=new Map();
+    for(let ty=0;ty<rows;ty++) {
+      const next=new Map();
+      for(let tx=0;tx<cols;) {
+        if(!dirty[ty*cols+tx]){tx++;continue;}
+        const start=tx;
+        while(tx<cols && dirty[ty*cols+tx])tx++;
+        const key=start+"-"+tx;
+        const rect=prev.get(key)||{x:start*tile,y:ty*tile,w:Math.min(W,tx*tile)-start*tile,h:0};
+        rect.h=Math.min(H,(ty+1)*tile)-rect.y;next.set(key,rect);prev.delete(key);
+      }
+      done.push(...prev.values());prev=next;
+    }
+    return done.concat([...prev.values()]);
+  }
+  function spritePixelsEqual(before,old,after,next){
+    const length=old.w*4;
+    for(let y=0;y<old.h;y++){
+      const a=((old.y+y)*before.width+old.x)*4;
+      const b=((next.y+y)*after.width+next.x)*4;
+      for(let i=0;i<length;i++){
+        if(before.data[a+i]!==after.data[b+i])return false;
+      }
+    }
+    return true;
+  }
+  function difference(a,b) {
+    compatible(a,b);
+    const old=new Map(a.layout.placements.map(p=>[p.id,p]));
+    const items=b.layout.placements.map(p=>{
+      const o=old.get(p.id);old.delete(p.id);
+      if(!o)return {id:p.id,kind:"新增"};
+      const moved=o.page!==p.page||o.x!==p.x||o.y!==p.y;
+      if(o.w!==p.w||o.h!==p.h)return {id:p.id,kind:moved?"改尺寸并移动":"改尺寸"};
+      const edited=!spritePixelsEqual(a.images[o.page],o,b.images[p.page],p);
+      return {id:p.id,kind:moved?(edited?"移动并换图":"移动"):(edited?"换图":"保留")};
+    });
+    old.forEach(p=>items.push({id:p.id,kind:"删除"}));
+    return items.sort(compareID);
+  }
+  async function makePatch(base,target,policy="auto"){
+    compatible(base,target);
+    assert(["auto","8","16","32","full"].includes(String(policy)),"未知补丁策略");
+    const W=base.layout.width,H=base.layout.height,zip=new Zip(),plans=[],summaries=[];
+    let zero,changedPixels=0,copiedPixels=0;
+    for(let i=0;i<Math.max(base.images.length,target.images.length);i++){
+      if(!base.images[i]||!target.images[i])zero??=blank(W,H);
+      const prev=base.images[i]||zero,next=target.images[i]||zero,diff=changed(prev,next);
+      changedPixels+=diff.count;
+      if(!target.images[i]||!diff.count){summaries.push({mode:!target.images[i]?"退役":base.images[i]?"不变":"新增空页",rects:[],changed:diff.count});continue;}
+      let best;
+      const seen=new Set();
+      for(const tile of (policy==="auto"?["8","16","32","full"]:[String(policy)])){
+        const rects=tile==="full"?[{x:0,y:0,w:W,h:H}]:regions(diff.mask,W,H,+tile);
+        const signature=JSON.stringify(rects);if(seen.has(signature))continue;seen.add(signature);
+        const chunks=rects.map((r,j)=>({r:{...r,file:"p"+i+"-"+j+".png"},bytes:encode(crop(next,r))}));
+        const entry={page:i,rects:chunks.map(c=>c.r)};
+        // STORE entries: local file header + central directory + two copies of the ASCII filename.
+        const cost=utf8(JSON.stringify(entry)).length+chunks.reduce((n,c)=>n+c.bytes.length+76+2*c.r.file.length,0);
+        if(!best||cost<best.cost)best={cost,chunks,entry,mode:tile==="full"?"整页":tile+" px"};
+      }
+      for(const c of best.chunks){add(zip,c.r.file,c.bytes);copiedPixels+=c.r.w*c.r.h;}
+      plans.push(best.entry);summaries.push({mode:best.mode,rects:best.entry.rects,changed:diff.count});
+    }
+    const meta={format:patchFormat,base:await identity(base),target:await identity(target),layout:layout(target.layout),pages:plans};
+    add(zip,"patch.json",JSON.stringify(meta));
+    const bytes=await zip.generateAsync({type:"uint8array",compression:"STORE"});
+    return {bytes,meta,summaries,changedPixels,copiedPixels,items:difference(base,target)};
+  }
+  async function openPatch(bytes){
+    const zip=await Zip.loadAsync(bytes,{checkCRC32:true});
+    const mf=zip.file("patch.json");assert(mf,"补丁中缺少 patch.json");
+    const meta=JSON.parse(await mf.async("string"));
+    assert(meta.format===patchFormat && /^[a-f0-9]{64}$/.test(meta.base) && /^[a-f0-9]{64}$/.test(meta.target) && Array.isArray(meta.pages),"补丁头无效");
+    meta.layout=layout(meta.layout);return {zip,meta};
+  }
+  async function applyPatch(base,bytes){
+    const {zip,meta}=await openPatch(bytes);
+    assert(await identity(base)===meta.base,"基线版本不匹配，补丁未应用");
+    const L=meta.layout;compatible(base,{layout:L});
+    const images=Array.from({length:L.pages},(_,i)=>base.images[i]?{...base.images[i],data:base.images[i].data.slice()}:blank(L.width,L.height));
+    const seen=new Set(),files=new Set();
+    for(const {page,rects} of meta.pages){
+      assert(integer(page)&&page>=0&&page<L.pages&&!seen.has(page)&&Array.isArray(rects),"补丁页码无效");seen.add(page);
+      for(const {x,y,w,h,file} of rects){
+        assert([x,y,w,h].every(integer)&&x>=0&&y>=0&&w>0&&h>0&&x+w<=L.width&&y+h<=L.height,"补丁矩形越界");
+        assert(/^p\d+-\d+\.png$/.test(file)&&!files.has(file),"补丁切片名称无效");files.add(file);
+        const entry=zip.file(file);assert(entry,"缺少补丁切片");
+        const img=decode(await entry.async("uint8array"));
+        assert(img.width===w&&img.height===h,"补丁切片尺寸不符");
+        copyRect(img,images[page],0,0,w,h,x,y);
+      }
+    }
+    const output=validated(L,images);
+    assert(await identity(output)===meta.target,"目标内容校验失败，补丁未应用");return output;
+  }
+  function replace(atlas,id,img){
+    const p=atlas.layout.placements.find(r=>r.id===id);assert(p,"未找到素材");
+    assert(img.width===p.w&&img.height===p.h,"替换 PNG 尺寸应为 "+p.w+" × "+p.h);
+    const images=atlas.images.slice();images[p.page]={...images[p.page],data:images[p.page].data.slice()};
+    copyRect(img,images[p.page],0,0,p.w,p.h,p.x,p.y);return validated(atlas.layout,images);
+  }
+  function pack(assets,previous,width,height,budget,layoutJSON){
+    assert(typeof layoutJSON==="function","此构建需要连接原版 MoonBit 引擎");
+    const sprites=[...assets].map(([id,img])=>({id,w:img.width,h:img.height}));
+    const raw=JSON.parse(layoutJSON(JSON.stringify({width,height,sprites,previous:previous?.layout??null,move_budget:budget})));
+    if(raw.error)throw new Error(raw.error);
+    const plan=layout(raw);
+    assert(plan.width===width && plan.height===height && plan.placements.length===assets.size,"引擎返回的页尺寸或素材数不一致");
+    for(const p of plan.placements){
+      const img=assets.get(p.id);
+      assert(img && img.width===p.w && img.height===p.h,"引擎返回的素材尺寸或 ID 不符");
+    }
+    const images=Array.from({length:plan.pages},()=>blank(width,height));
+    for(const p of plan.placements){const img=assets.get(p.id);copyRect(img,images[p.page],0,0,p.w,p.h,p.x,p.y);}
+    return validated(plan,images);
+  }
+  function delivery(delta,fullBytes){
+    if(delta.meta.base===delta.meta.target)return {mode:"skip",bytes:0};
+    if(delta.bytes.length<fullBytes.length)return {mode:"patch",bytes:delta.bytes.length};
+    return {mode:"full",bytes:fullBytes.length};
+  }
+  async function compare(base,target,progress=()=>{}){
+    const results=[];
+    for(const policy of ["auto","8","16","32","full"]){
+      const delta=await makePatch(base,target,policy);
+      await applyPatch(base,delta.bytes);
+      results.push({policy,bytes:delta.bytes.length,copiedPixels:delta.copiedPixels,
+        rectangles:delta.summaries.reduce((n,page)=>n+page.rects.length,0),verified:true});
+      progress(results.length);
+    }
+    return results;
+  }
+  return {layout,validated,blank,decode,encode,crop,copyRect,identity,readAtlas,fromFiles,writeAtlas,changed,regions,compare,delivery,
+    difference,makePatch,openPatch,applyPatch,replace,pack};
+}

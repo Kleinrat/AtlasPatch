@@ -1,0 +1,115 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import PNG from "../vendor/pngjs.cjs";
+import Zip from "../vendor/jszip.cjs";
+import {createKit} from "../src/atlas.mjs";
+import {scenarios,samplePair} from "../src/samples.mjs";
+const k=createKit(PNG,Zip);
+const wrap=img=>k.validated({width:img.width,height:img.height,pages:1,placements:[]},[img]);
+const changeZip=async(bytes,fn)=>{
+  const z=await Zip.loadAsync(bytes),m=JSON.parse(await z.file("patch.json").async("string"));
+  await fn(z,m);z.file("patch.json",JSON.stringify(m));return z.generateAsync({type:"uint8array"});
+};
+for(const scenario of scenarios){
+  test("five strategies + exact replay: "+scenario.key,async()=>{
+    const [a,b]=samplePair(k,scenario.key),firstHash=await k.identity(a);
+    const results=await k.compare(a,b);
+    assert.equal(results.length,5);
+    assert.ok(results.every(r=>r.verified));
+    assert.ok(results[0].bytes<=Math.min(...results.slice(1).map(r=>r.bytes)));
+    const d=await k.makePatch(a,b),out=await k.applyPatch(a,d.bytes);
+    assert.deepEqual(out,b);
+    assert.equal(await k.identity(a),firstHash);
+    assert.deepEqual((await k.makePatch(a,b)).bytes,d.bytes);
+  });
+}
+test("alpha-only and hidden RGB survive a trip through PNG",async()=>{
+  const img=k.blank(17,19),other=k.blank(17,19);
+  img.data.set([31,62,93,0]);other.data.set([31,62,91,0]);
+  other.data[4+3]=1;
+  const offset=4*(16+17*18);other.data.set([5,0,70,0],offset);
+  assert.deepEqual(k.decode(k.encode(other)),other);
+  const a=wrap(img),b=wrap(other),d=await k.makePatch(a,b,"8");
+  assert.equal(d.changedPixels,3);assert.deepEqual(await k.applyPatch(a,d.bytes),b);
+  assert.ok(d.summaries[0].rects.some(r=>r.w===1&&r.h===3));
+});
+test("metadata-only updates bind manifest even with identical pixels",async()=>{
+  const [a,b]=samplePair(k,"same");
+  b.layout=k.layout({...b.layout,placements:b.layout.placements.slice(1)});
+  const d=await k.makePatch(a,b);assert.equal(d.changedPixels,0);
+  assert.notEqual(d.meta.base,d.meta.target);
+  await assert.rejects(k.applyPatch(b,d.bytes),/基线/);
+  assert.deepEqual(await k.applyPatch(a,d.bytes),b);
+});
+test("rejects damaged bytes, wrong target digest, missing slices and bounds",async()=>{
+  const [a,b]=samplePair(k,"edit"),d=await k.makePatch(a,b);
+  const badCRC=d.bytes.slice();const first=badCRC.indexOf(137);badCRC[first+17]^=1;
+  await assert.rejects(k.applyPatch(a,badCRC));
+  await assert.rejects(k.applyPatch(a,await changeZip(d.bytes,(_,m)=>m.target="a".repeat(64))),/目标/);
+  await assert.rejects(k.applyPatch(a,await changeZip(d.bytes,(z,m)=>z.remove(m.pages[0].rects[0].file))),/缺少/);
+  await assert.rejects(k.applyPatch(a,await changeZip(d.bytes,(_,m)=>m.pages[0].rects[0].x=3000)),/越界/);
+});
+test("validates placements, page size, duplicate IDs and compatibility",async()=>{
+  const [a,b]=samplePair(k,"toolbar"),r=a.layout.placements[0];
+  assert.throws(()=>k.layout({...a.layout,placements:[r,r]}),/重复/);
+  assert.throws(()=>k.layout({...a.layout,placements:[r,{...r,id:"new.png"}]}),/重叠/);
+  assert.throws(()=>k.validated(a.layout,[]),/页数/);
+  assert.throws(()=>k.replace(a,r.id,k.blank(3,4)),/尺寸/);
+  await assert.rejects(k.makePatch(a,wrap(k.blank(13,15))),/尺寸/);
+  await assert.rejects(k.makePatch(a,b,"unknown"),/策略/);
+});
+test("new blank page or page removal can be conveyed by metadata",async()=>{
+  const none=k.validated({width:5,height:9,pages:0,placements:[]},[]),one=wrap(k.blank(5,9));
+  for(const [a,b] of [[none,one],[one,none],[none,none]]){
+    const d=await k.makePatch(a,b);assert.equal(d.changedPixels,0);assert.deepEqual(await k.applyPatch(a,d.bytes),b);
+  }
+});
+test("stable asset classification including moves, resizes and edited moves",()=>{
+  assert.ok(k.difference(...samplePair(k,"merge")).some(o=>o.kind==="移动"));
+  assert.ok(k.difference(...samplePair(k,"grow")).some(o=>o.kind==="改尺寸"));
+  const [a,b]=samplePair(k,"merge"),p=b.layout.placements.find(p=>p.id.endsWith("21.png"));
+  assert.ok(k.difference(a,k.replace(b,p.id,k.blank(p.w,p.h))).some(o=>o.id===p.id&&o.kind==="移动并换图"));
+});
+test("equivalent placement order yields the same identity",async()=>{
+  const [a]=samplePair(k,"font");const b={...a,layout:{...a.layout,placements:[...a.layout.placements].reverse()}};
+  assert.equal(await k.identity(a),await k.identity(b));
+});
+test("browser-compatible file tree import ignores other directories, checks manifest count",async()=>{
+  const [a]=samplePair(k,"font"),zip=await Zip.loadAsync(await k.writeAtlas(a));
+  const files=Object.values(zip.files).map(e=>({name:e.name,webkitRelativePath:"build/"+e.name,arrayBuffer:()=>e.async("arraybuffer")}));
+  assert.deepEqual(await k.fromFiles(files),a);
+  assert.throws(()=>k.fromFiles([...files,files[0]]),/一份/);
+  await assert.rejects(k.fromFiles(files.slice(0,1)),/缺少/);
+});
+test("optional MoonBit adapter contracts: paths, previous, budget, dimensions",()=>{
+  const img=k.blank(3,7),assets=new Map([["a/π.png",img]]),plan={width:11,height:9,pages:1,placements:[{id:"a/π.png",page:0,x:3,y:0,w:3,h:7}]};
+  const a=k.pack(assets,null,11,9,0,s=>{assert.deepEqual(JSON.parse(s).sprites,[{id:"a/π.png",w:3,h:7}]);return JSON.stringify(plan);});
+  k.pack(assets,a,11,9,2,s=>{const q=JSON.parse(s);assert.equal(q.move_budget,2);assert.deepEqual(q.previous,a.layout);return JSON.stringify(plan);});
+  assert.throws(()=>k.pack(assets,null,11,9,0,()=>JSON.stringify({...plan,placements:[]})),/不一致/);
+});
+test("seeded random pixels on odd-sized pages refresh exactly across policies",async()=>{
+  let seed=69319;const rand=n=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)%n);
+  for(let i=0;i<28;i++){
+    const w=1+rand(51),h=1+rand(53),a=k.blank(w,h);
+    for(let j=0;j<64;j++)a.data[rand(a.data.length)]=rand(256);
+    const b={...a,data:a.data.slice()};for(let j=0;j<1+rand(29);j++)b.data[rand(b.data.length)]^=1+rand(255);
+    const base=wrap(a),target=wrap(b),d=await k.makePatch(base,target,["auto","8","16","32","full"][i%5]);
+    assert.deepEqual(await k.applyPatch(base,d.bytes),target);
+  }
+});
+
+test("transfer recommendation chooses a true no-op, sparse patch or smaller full ZIP",async()=>{
+  for(const [key,expected] of [["same","skip"],["edit","patch"],["font","full"]]){
+    const [a,b]=samplePair(k,key),delta=await k.makePatch(a,b),full=await k.writeAtlas(b);
+    const choice=k.delivery(delta,full);
+    assert.equal(choice.mode,expected);
+    assert.equal(choice.bytes,expected==="skip"?0:Math.min(delta.bytes.length,full.length));
+  }
+});
+
+test("RGBA subarrays may start at an unaligned offset",()=>{
+  const a={width:2,height:1,data:new Uint8Array(10).subarray(1,9)};
+  const b=k.blank(2,1);b.data[6]=19;
+  const diff=k.changed(a,b);
+  assert.equal(diff.count,1);assert.deepEqual([...diff.mask],[0,1]);
+});

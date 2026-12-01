@@ -119,3 +119,48 @@ test "a retired middle page can be reclaimed when the sole higher anchor moves" 
   assert_true(pack(8, 8, sprites, Some(old)).unwrap().pages == 3)
   assert_true(pack(8, 8, sprites, Some(old), move_budget=1).unwrap().pages == 2)
 }
+
+///|
+test "sweep checks equal edges, nested intervals and collisions in a dense page" {
+  let items : Array[Placement] = []
+  for i in 0..<64 {
+    items.push({
+      id: i.to_string(),
+      page: 0,
+      x: i % 8 * 5,
+      y: i / 8 * 5,
+      w: 5,
+      h: 5,
+    })
+  }
+  let grid : Layout = { width: 40, height: 40, pages: 1, placements: items, }
+  assert_true(validate_layout(grid) is Ok(_))
+  let initial = items[63]
+  for
+    (x, y, w, h) in [
+      (34, 35, 5, 5),
+      (35, 34, 5, 5),
+      (0, 0, 1, 1),
+      (0, 0, 40, 40),
+    ] {
+    items[63] = { ..initial, x, y, w, h, }
+    assert_true(validate_layout(grid) is Err(_))
+  }
+}
+
+///|
+test "geometry diff treats relocation and resize as independent changes" {
+  let a : Placement = { id: "a", page: 0, x: 0, y: 0, w: 2, h: 2, }
+  let b : Placement = { ..a, id: "b", x: 4, }
+  let old : Layout = { width: 8, height: 8, pages: 1, placements: [a, b], }
+  let next : Layout = {
+    ..old,
+    placements: [{ ..a, id: "new", }, { ..a, x: 2, w: 3, }],
+  }
+  let delta = diff_layout(old, next).unwrap()
+  assert_true(
+    delta.retained == 1 && delta.added == ["new"] && delta.removed == ["b"],
+  )
+  assert_true(delta.moved == ["a"] && delta.resized == ["a"])
+  assert_true(diff_layout(old, { ..next, width: 9, }) is Err(_))
+}

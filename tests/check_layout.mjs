@@ -60,3 +60,29 @@ for(let trial=0;trial<200;trial++) {
   }
 }
 console.log("200 seeded transitions × 5 budgets passed: occupancy, move budgets, stable fallback, deterministic ordering and nonincreasing page counts");
+
+// Exercise external layouts independently of pack(), including invalid inputs
+// with enough sprites per page to use the sweep-line overlap check.
+const {diff_json} = await import("../cli/engine.mjs");
+const grid = Array.from({length:64},(_,i)=>({
+  id:String(i),page:0,x:(i%8)*4,y:Math.floor(i/8)*4,w:4,h:4,
+}));
+for (let i=0; i<400; i++) {
+  const placements = grid.map(p=>({...p}));
+  const p = placements[random(placements.length)];
+  p.x=random(32); p.y=random(32); p.w=1+random(3); p.h=1+random(3);
+  const fits = placements.every((a,j)=>a.x+a.w<=32 && a.y+a.h<=32 && placements.slice(0,j).every(b=>
+    a.x>=b.x+b.w || b.x>=a.x+a.w || a.y>=b.y+b.h || b.y>=a.y+a.h));
+  const plan={width:32,height:32,pages:1,placements};
+  const result=JSON.parse(diff_json(JSON.stringify({before:plan,after:plan})));
+  assert.equal(!result.error,fits);
+}
+const empty={width:8,height:8,pages:0,placements:[]};
+const req={width:8,height:8,sprites:[],previous:null};
+for (const bad of [{...req,width:2.5},{...req,sprites:[{id:"x",w:1.2,h:1}]},
+  {...req,previous:{...empty,pages:0.5}},{...req,previous:{...empty,pages:1,
+    placements:[{id:"x",page:0,x:0,y:0.5,w:1,h:1}]}}]) {
+  assert.ok(JSON.parse(layout_json(JSON.stringify(bad))).error);
+}
+assert.ok(JSON.parse(diff_json(JSON.stringify({before:empty,after:{...empty,pages:0.5}}))).error);
+console.log("400 external layout checks matched the independent overlap oracle; fractional inputs rejected");

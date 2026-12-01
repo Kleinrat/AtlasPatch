@@ -107,44 +107,6 @@ fn place(
 }
 
 ///|
-/// Validate previous layouts, including entries dropped from the new version.
-fn validate_old(old : Layout, w : Int32, h : Int32) -> String? {
-  if old.width != w || old.height != h {
-    return Some("page size differs from previous layout")
-  }
-  if old.pages < 0 || old.pages > 65536 {
-    return Some("invalid page count")
-  }
-  let seen : Map[String, Bool] = Map([])
-  let by_page : Map[Int32, Array[Rect]] = Map([])
-  for p in old.placements {
-    if p.id == "" || seen.contains(p.id) {
-      return Some("invalid or duplicate old sprite ID")
-    }
-    if p.w <= 0 ||
-      p.h <= 0 ||
-      p.w > w ||
-      p.h > h ||
-      p.x < 0 ||
-      p.y < 0 ||
-      p.x > w - p.w ||
-      p.y > h - p.h ||
-      p.page < 0 ||
-      p.page >= old.pages {
-      return Some("old placement is out of bounds")
-    }
-    let rects = by_page.get_or_init(p.page, () => [])
-    let rect = p.rect()
-    if rects.any(r => r.intersects(rect)) {
-      return Some("overlapping old placements")
-    }
-    rects.push(rect)
-    seen[p.id] = true
-  }
-  None
-}
-
-///|
 /// Build with a known set of fixed placements and already sorted sprites.
 /// A failed bounded trial can be discarded as soon as it needs another page.
 fn arrange(
@@ -217,7 +179,10 @@ pub fn pack(
   }
   let anchors : Array[Placement] = []
   if previous is Some(old) {
-    if validate_old(old, w, h) is Some(msg) {
+    if old.width != w || old.height != h {
+      return Err("page size differs from previous layout")
+    }
+    if validate_layout(old) is Err(msg) {
       return Err(msg)
     }
     for p in old.placements {
@@ -227,6 +192,19 @@ pub fn pack(
     }
   }
   anchors.sort_by((a, b) => a.id.lexical_compare(b.id))
+  // Image-only and deletion-only updates need no free-space reconstruction.
+  // Trailing empty pages retire; anchors on interior pages retain their index.
+  if anchors.length() == sprites.length() {
+    let mut pages = 0
+    for p in anchors {
+      pages = @cmp.maximum(pages, p.page + 1)
+    }
+    let stable : Layout = { width: w, height: h, pages, placements: anchors, }
+    let capacity = (w * h).to_int64()
+    if move_budget == 0 || pages.to_int64() <= (area + capacity - 1L) / capacity {
+      return Ok(stable)
+    }
+  }
   let ordered = sprites.copy()
   ordered.sort_by((a, b) => {
     let delta = b.w * b.h - a.w * a.h

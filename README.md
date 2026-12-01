@@ -1,6 +1,6 @@
 # AtlasPatch
 
-一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为本地版本 0.2.0。
+一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.3.0。MoonBit 核心负责布局、几何校验和坐标差异；命令行与离线工作台可以生成、交换和应用同一格式的补丁。
 
 ## 从这里验证项目
 
@@ -13,15 +13,19 @@
 | 面对真实素材时有何代价 | [90 张公开图标的测量记录](examples/serve-index-results.json) | 一次分类删除中，搬 2 件省下 3 页，额外改变 488 个像素 |
 | 更新能否还原正确画面 | [逐像素回放测试](tests/test_pixels.py) | 从旧图逐块写入，比较还原页与完整新版的每个 RGBA 字节 |
 
-只验证公开库接口，需要 MoonBit 工具链，在项目根目录运行 `(cd examples/consumer && moon test --target js)`。完整验证另需 Node.js 18+、Python 3.9+、Pillow，安装依赖后运行：
+只验证公开库接口，需要 MoonBit 工具链，在项目根目录运行 `(cd examples/consumer && moon test --target js)`。完整验证另需 Node.js 22+、Python 3.9+、Pillow 和可用于 MoonBit native 测试的 C 编译器，安装依赖后运行：
 
 ```sh
 sh scripts/verify.sh
 ```
 
-脚本依次检查布局核心、独立消费者、随包 JS 引擎和 PNG 像素回放。任何一项失败都会返回非零退出码。布局库的使用示例、算法边界和复现实验命令见下文。
+脚本检查 JS/native 核心、独立消费者、随包引擎、PNG 回放、工作台与 Python 双向补丁互读，并构建嵌入真实引擎的 HTML。任何一项失败都会返回非零退出码。布局库的使用示例、算法边界和复现实验命令见下文。
 
-## 浏览样例结果
+## 离线工作台与样例
+
+发行 ZIP 解压后打开 `studio/AtlasPatch-Studio.html`。从源码可运行 `python3 studio/build.py` 生成同一文件。工作台自带七种更新场景，支持装入原始 PNG 目录、查看图集、比较传输策略、导出补丁和校验回放。工作台说明见 [Studio 使用指南](studio/README.md)。
+
+
 
 执行下方“复现实验”命令后，打开生成的 `out/demo/AtlasPatch-Demo.html` 即可自行查看固定样例。默认打开双搬整理场景，可切换移动预算和页码，查看坐标及实际改变的像素。使用自有素材请运行下方打包命令。
 
@@ -51,6 +55,18 @@ python cli/atlaspatch.py diff out/v1 out/full
 
 `diff --rectangles` 给出新页面上需要复制的矩形。以旧页为起点，把新页对应区域的 RGBA 字节直接覆盖到相同位置，新建页以透明像素初始化，并按 `drop_pages` 丢弃末尾退役页。复制透明像素会清除已经删除的内容。矩形按 16 × 16 的网格合并，支持边缘小块；精确变化像素数单独逐像素计算。
 
+## 生成补丁并在另一份旧图集上回放
+
+源码包带有一对真实可读的示例图集。下面三条命令可直接在解压后的根目录执行。前两条的输出路径须尚未存在。
+
+```sh
+python3 cli/atlaspatch.py patch studio/examples/before studio/examples/after update.atpatch
+python3 cli/atlaspatch.py apply studio/examples/before update.atpatch restored
+python3 cli/atlaspatch.py diff restored studio/examples/after --details
+```
+
+最后一条应报告 `changed_pixels: 0`，同时新增、删除、移位和改尺寸的 ID 列表为空。补丁包含目标清单、变更 PNG 切片和两个 SHA-256 内容指纹。回放时整页逐一处理，透明像素的 RGB 也参与校验；目标布局和页内容通过校验后才发布输出目录。补丁验证的是内容一致性。可用 `--tile 8`、`16` 或 `32` 手动选择网格；工作台另支持按实际包体选择传输策略。
+
 ## 直接复用 MoonBit 核心
 
 核心包路径为 `Kleinrat/atlaspatch/src/atlas`。本地源码可在同一模块中 import，独立消费者可通过 MoonBit workspace 引入本地模块。随包的 examples/consumer 是单独声明模块依赖的使用示例，在该目录运行 moon test --target js 即可实测。
@@ -65,6 +81,8 @@ let next = @atlas.pack(128, 128, [
   { id: "gem.png", w: 12, h: 12 },
 ], Some(first), move_budget=2).unwrap()
 ```
+
+读取外部布局时，用 `@atlas.validate_layout(layout)` 检查越界、重复 ID 与重叠。用 `@atlas.diff_layout(first, next)` 查看四组有序 ID：`added`、`removed`、`moved` 和 `resized`。同一个 ID 可以同时出现在后两组。只变更图案、保留尺寸与坐标时，通过 PNG 比较识别像素变化。JS 接口分别为 `layout_json`、`validate_json` 与 `diff_json`。
 
 正式调用方应处理 `Result::Err`。页面尺寸、越界、重复 ID、旧布局重叠及过大素材都会返回错误。布局核心只接收尺寸和稳定 ID，返回位置，与 PNG 和文件系统解耦。CLI 的 PNG 读写和像素差异计算由 Python/Pillow 完成。JS 宿主也可以直接从 `cli/engine.mjs` 导入 `layout_json`。
 
@@ -105,9 +123,21 @@ python examples/benchmark_serve_index.py /path/to/node_modules/serve-index
 
 测量记录在 [serve-index-results.json](examples/serve-index-results.json)。随包的合成演示无需第三方图标。搬动按共同 ID 的页码、横坐标或纵坐标变化统计；逐像素比较所有 RGBA 通道，退役页以透明内容参与比较。以上数字只代表对应输入。
 
+## 更新性能
+
+在 512 × 512 页上用 4,096 个 8 × 8 素材比较 v0.2 与 v0.3。页面素材较多时使用扫描线检查重叠；当保留项已覆盖全部新素材且满足预算条件时，跳过空闲矩形重建。以下是一次 macOS ARM64 运行的中位数（毫秒）。两个版本使用相同的 MoonBit 工具链编译，Node.js v24.22.3，预热两轮后交替测九次，每轮比较完整输出。
+
+| 输入更新 | v0.2 | v0.3 |
+| --- | ---: | ---: |
+| 4,096 件均保留原尺寸 | 16.69 | 6.91 |
+| 删除一半，保留 2,048 件 | 19.45 | 4.78 |
+| 替换一个 ID | 16.42 | 7.44 |
+
+计时包含 JSON 解析、几何处理和结果序列化。PNG 编解码耗时另计。运行 `node examples/benchmark_updates.mjs` 可测本机版本；追加两个引擎路径可复现对照。复杂碎片布局的压页效果仍受搜索预算限制。
+
 ## 构建和测试
 
-开发时使用 MoonBit 工具链；已在 macOS ARM64、moon 0.1.20261104 下验证 JS 与 native 核心测试。更新核心后重新生成随包引擎：
+开发时使用 MoonBit 工具链；已在 macOS ARM64、moon 0.1.20261126 下验证 JS 与 native 核心测试。更新核心后重新生成随包引擎：
 
 ```sh
 sh scripts/build.sh
@@ -124,6 +154,7 @@ MoonBit 单测覆盖空位复用、非法旧布局、输入校验和退役页。
 - `src/bridge`　MoonBit JSON 接口
 - `cli`　PNG 打包、比较和局部更新区域导出
 - `examples`　可复现数据和对照演示
-- `tests`　独立验证程序
+- `studio`　离线工作台、兼容格式、示例数据及前端测试
+- `tests`　独立几何验证与跨语言补丁回放
 
 许可证和依赖来源见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。

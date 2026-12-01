@@ -1,0 +1,206 @@
+const $ = id => document.getElementById(id);
+let kit;
+const fmt = n => n.toLocaleString("zh-CN");
+const size = n => n<1024 ? n+" B" : (n/1024).toFixed(2)+" KiB";
+let current, replay, report, revision=0, selectedScene="edit", engineFn;
+const controls=["verify","savePatch","saveBase","saveTarget","saveReplay","saveBest"];
+function message(text, error=false){
+  $("message").textContent=text;$("message").classList.toggle("error",error);
+}
+function selectOptions(element, entries){
+  const old=element.value;
+  element.replaceChildren(...entries.map(([value,label])=>new Option(label,value)));
+  if(entries.some(([value])=>value===old))element.value=old;
+}
+function save(bytes,name,type){
+  const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement("a");
+  a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),15000);
+}
+function renderPage(){
+  if(!current)return;
+  const {base,target,delta}=current,i=Number($("page").value),w=target.layout.width,h=target.layout.height;
+  const a=base.images[i],b=target.images[i],empty=(!a||!b)?kit.blank(w,h):null;
+  const old=a||empty,next=b||empty,{mask}=kit.changed(old,next),heat=kit.blank(w,h);
+  for(let j=0;j<mask.length;j++){
+    const o=j*4,opaque=old.data[o+3]||next.data[o+3];
+    heat.data[o]=mask[j]?248:opaque?84:35;
+    heat.data[o+1]=mask[j]?94:opaque?103:52;
+    heat.data[o+2]=mask[j]?85:opaque?97:46;
+    heat.data[o+3]=255;
+  }
+  function draw(id,img){
+    const canvas=$(id);canvas.width=w;canvas.height=h;
+    canvas.style.width=$("zoom").value==="fit"?"100%":String(w*Number($("zoom").value))+"px";
+    const ctx=canvas.getContext("2d"),data=ctx.createImageData(w,h);data.data.set(img.data);ctx.putImageData(data,0,0);return ctx;
+  }
+  draw("before",old);draw("after",next);const ctx=draw("heat",heat);
+  const summary=delta.summaries[i];ctx.strokeStyle="#70ffaf";ctx.lineWidth=1;
+  for(const r of summary?.rects||[])ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);
+  $("oldTitle").textContent=a?"旧版":"旧版 · 无此页";$("newTitle").textContent=b?"新版":"新版 · 无此页";
+  $("pageStats").textContent=summary?summary.mode+" · "+fmt(summary.changed)+" 个变化像素 · "+summary.rects.length+" 个矩形":"空图集";
+}
+function renderItems(){
+  if(!current)return;
+  const items=current.delta.items, counts=new Map();
+  for(const {kind} of items)counts.set(kind,(counts.get(kind)||0)+1);
+  $("breakdown").textContent=[...counts].map(([k,v])=>k+" "+v).join(" · ")||"无素材";
+  const visible=items.filter(x=>$("showAll").checked||x.kind!=="保留");
+  const rows=visible.map(({id,kind})=>{
+    const tr=document.createElement("tr");
+    for(const v of [id,kind]){const td=document.createElement("td");td.textContent=v;tr.append(td);}
+    return tr;
+  });
+  if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");
+    td.colSpan=2;td.textContent="当前筛选下没有素材变化";tr.append(td);rows.push(tr);}
+  $("items").replaceChildren(...rows);
+}
+function render(){
+  const {base,target,delta,fullBytes,tag,note,scene}=current;
+  $("sourceTag").textContent=tag;$("sceneNote").textContent=note;
+  $("nChanged").textContent=fmt(delta.changedPixels);$("nPatch").textContent=size(delta.bytes.length);
+  $("nFull").textContent=size(fullBytes.length);
+  const saving=100*(1-delta.bytes.length/fullBytes.length);
+  $("nRatio").textContent=(saving>=0?"省 ":"增 ")+Math.abs(saving).toFixed(1)+"%";
+  const route=kit.delivery(delta,fullBytes);
+  $("route").textContent=({patch:"发送补丁",full:"发送完整新版",skip:"版本一致，跳过传输"})[route.mode]+" · "+fmt(route.bytes)+" B";
+  $("nPatch").title=delta.bytes.length+" B";$("nFull").title=fullBytes.length+" B";
+  $("replayDetail").textContent="旧版 "+base.layout.pages+" 页 → 新版 "+target.layout.pages+" 页 · 写入 "+fmt(delta.copiedPixels)+" 像素";
+  for(const btn of $("scenarios").querySelectorAll("button"))btn.setAttribute("aria-pressed",String(btn.dataset.key===scene));
+  const pages=Math.max(base.images.length,target.images.length);
+  selectOptions($("page"),Array.from({length:pages},(_,i)=>[String(i),String(i+1)+" / "+pages]));
+  selectOptions($("sprite"),target.layout.placements.map(p=>[p.id,p.id+" ("+p.w+"×"+p.h+")"]));
+  $("replacement").disabled=!target.layout.placements.length;
+  renderItems();renderPage();
+}
+function enable(){
+  for(const id of controls)$(id).disabled=!current;
+  $("saveReplay").disabled=!replay;
+  $("saveBest").disabled=!current||kit.delivery(current.delta,current.fullBytes).mode==="skip";
+  $("benchmark").disabled=!current;
+}
+async function update(prepare,success){
+  const ticket=++revision,policy=$("policy").value;
+  report=null;$("saveReport").disabled=true;$("benchmark").disabled=true;$("benchWrap").hidden=true;
+  $("benchHint").textContent="在当前两版图集上逐项生成补丁，并记录实际包体大小及写入面积。";
+  controls.forEach(id=>$(id).disabled=true);message("正在计算补丁…");
+  try{
+    const state=await prepare();
+    if(ticket!==revision)return;
+    const delta=await kit.makePatch(state.base,state.target,policy);
+    const fullBytes=await kit.writeAtlas(state.target);
+    if(ticket!==revision)return;
+    current={...state,delta,fullBytes,policy};selectedScene=state.scene;replay=state.replayed||null;
+    render();message(success||"补丁已生成，可回放校验。");
+  }catch(e){if(ticket===revision){if(current)$("policy").value=current.policy;message(e.message,true);}}
+  finally{if(ticket===revision)enable();}
+}
+function choose(key){
+  const scenario=scenarios.find(s=>s.key===key);
+  return update(()=>{const [base,target]=samplePair(kit,key);
+    return {base,target,tag:"内置样例",note:scenario.note,scene:key};});
+}
+for(const s of scenarios){
+  const btn=document.createElement("button");btn.type="button";btn.textContent=s.name;
+  btn.dataset.key=s.key;btn.onclick=()=>choose(s.key);$("scenarios").append(btn);
+}
+$("policy").onchange=()=>current?update(()=>({...current,replayed:null})):choose(selectedScene);
+$("page").onchange=renderPage;$("zoom").onchange=renderPage;$("showAll").onchange=renderItems;
+function onFiles(id,fn){
+  $(id).onchange=async e=>{const files=Array.from(e.target.files);e.target.value="";if(files.length)await fn(files);};
+}
+const rootName=files=>(files[0].webkitRelativePath||files[0].name).split("/")[0];
+onFiles("baseDir",files=>update(async()=>{
+  const base=await kit.fromFiles(files);
+  return {base,target:base,tag:"自有图集",note:"旧版目录 "+rootName(files)+" 已载入。可继续选新版目录或替换单张素材。"};
+}));
+onFiles("targetDir",files=>update(async()=>{
+  if(!current)throw new Error("请先选择旧版");
+  return {base:current.base,target:await kit.fromFiles(files),tag:"自有图集",note:"新版目录 "+rootName(files)+" · 与当前旧版比较"};
+}));
+onFiles("replacement",files=>update(async()=>{
+  if(!current)throw new Error("缺少待替换的图集");
+  const id=$("sprite").value,img=kit.decode(new Uint8Array(await files[0].arrayBuffer()));
+  const target=kit.replace(current.target,id,img);
+  return {base:current.base,target,tag:"已替换素材",note:id+" 已从 "+files[0].name+" 载入。"};
+}));
+onFiles("patchFile",files=>update(async()=>{
+  if(!current)throw new Error("请先载入补丁对应的旧版");
+  const base=current.base,bytes=new Uint8Array(await files[0].arrayBuffer()),target=await kit.applyPatch(base,bytes);
+  return {base,target,replayed:target,tag:"外部补丁",note:files[0].name+" 已通过基线与目标校验。工作台现按所选策略重新生成差异。"};
+},"外部补丁已成功回放，可下载结果。"));
+$("verify").onclick=async()=>{
+  if(!current)return;const state=current,ticket=revision;$("verify").disabled=true;
+  try{
+    const output=await kit.applyPatch(state.base,state.delta.bytes);
+    if(await kit.identity(output)!==await kit.identity(state.target))throw new Error("与当前新版不符");
+    if(ticket!==revision)return;replay=output;
+    message("校验通过 · 布局和全部 "+output.images.length+" 页 RGBA 与新版一致。");
+  }catch(e){if(ticket===revision)message(e.message,true);}finally{if(ticket===revision)enable();}
+};
+$("savePatch").onclick=()=>save(current.delta.bytes,"update.atpatch","application/zip");
+$("saveBest").onclick=()=>{
+  const {mode}=kit.delivery(current.delta,current.fullBytes);
+  if(mode==="patch")save(current.delta.bytes,"update.atpatch","application/zip");
+  if(mode==="full")save(current.fullBytes,"target-atlas.zip","application/zip");
+};
+$("saveTarget").onclick=()=>save(current.fullBytes,"target-atlas.zip","application/zip");
+for(const [id,source,name] of [["saveBase",()=>current.base,"base-atlas.zip"],["saveReplay",()=>replay,"replayed-atlas.zip"]]){
+  $(id).onclick=async()=>{try{save(await kit.writeAtlas(source()),name,"application/zip");}catch(e){message(e.message,true);}};
+}
+async function rawAssets(files){
+  const map=new Map();
+  const sorted=files.filter(f=>/\.png$/i.test(f.name)).sort((a,b)=>a.webkitRelativePath<b.webkitRelativePath?-1:1);
+  for(const f of sorted){
+    const id=f.webkitRelativePath.split("/").slice(1).join("/")||f.name;
+    if(map.has(id))throw new Error("重复素材："+id);
+    map.set(id,kit.decode(new Uint8Array(await f.arrayBuffer())));
+  }
+  if(!map.size)throw new Error("目录中没有 PNG 素材");return map;
+}
+for(const [id,incr] of [["rawOld",false],["rawNew",true]]){
+  onFiles(id,files=>update(async()=>{
+    const previous=incr?current?.base:null;
+    if(incr&&!previous)throw new Error("请先载入旧版");
+    const w=previous?.layout.width??Number($("packW").value),h=previous?.layout.height??Number($("packH").value);
+    const budget=incr?Number($("budget").value):0;
+    if(![w,h,budget].every(Number.isSafeInteger)||w<1||h<1||budget<0)throw new Error("请输入有效的页尺寸和移动预算");
+    const target=kit.pack(await rawAssets(files),previous,w,h,budget,engineFn);
+    return {base:previous||target,target,tag:"MoonBit 引擎",note:rootName(files)+" · 移动预算 "+budget+" · 页面 "+w+" × "+h};
+  }));
+}
+if(typeof EMBEDDED_ENGINE==="string"&&EMBEDDED_ENGINE){
+  try{const core=await import("data:text/javascript;base64,"+EMBEDDED_ENGINE);
+    engineFn=core.layout_json;
+    kit=createKit(window.png,window.JSZip,core.validate_json);
+    if(typeof engineFn!=="function")throw new Error("缺少导出 layout_json");
+    $("packer").hidden=false;$("engineHint").textContent="此构建已嵌入 MoonBit 引擎。选择原始 PNG 素材目录可直接打包并比较。";
+  }catch(e){$("engineHint").textContent="引擎载入失败："+e.message;}
+}else{$("engineHint").textContent="要在此页面直接打包原始 PNG 目录，可用源码包中的 build.py 接入已有的 cli/engine.mjs。";}
+kit ??= createKit(window.png,window.JSZip);
+const policyName={auto:"自适应","8":"8 px 分块","16":"16 px 分块","32":"32 px 分块",full:"整页"};
+$("benchmark").onclick=async()=>{
+  if(!current)return;
+  const {base,target}=current,ticket=revision;
+  $("benchmark").disabled=true;$("saveReport").disabled=true;
+  try{
+    const rows=await kit.compare(base,target,n=>{if(revision===ticket)$("benchHint").textContent="已校验 "+n+" / 5 种策略";});
+    if(ticket!==revision)return;
+    report=rows;
+    $("benchRows").replaceChildren(...rows.map(r=>{
+      const row=document.createElement("tr");
+      for(const value of [policyName[r.policy],fmt(r.bytes),fmt(r.copiedPixels),fmt(r.rectangles),"通过"]){
+        const cell=document.createElement("td");cell.textContent=value;row.append(cell);
+      }
+      return row;
+    }));
+    $("benchWrap").hidden=false;$("saveReport").disabled=false;
+  }catch(e){if(ticket===revision)message(e.message,true);}finally{if(ticket===revision)$("benchmark").disabled=false;}
+};
+$("saveReport").onclick=()=>{
+  if(!report)return;
+  const csv=["policy,patch_bytes,copied_pixels,rectangles,verified",...report.map(r=>
+    [r.policy,r.bytes,r.copiedPixels,r.rectangles,r.verified].join(","))].join("\r\n")+"\r\n";
+  save(csv,"atlaspatch-strategies.csv","text/csv;charset=utf-8");
+};
+await choose(selectedScene);

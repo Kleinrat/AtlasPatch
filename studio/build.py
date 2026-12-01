@@ -1,0 +1,47 @@
+"""Build a fully offline single-file viewer, optionally embedding a trusted local MoonBit build."""
+import argparse
+import base64
+from pathlib import Path
+import re
+import zipfile
+
+ROOT = Path(__file__).resolve().parent
+
+def read_engine(path):
+    if path is None:
+        return b""
+    if path.is_dir():
+        return (path / "cli" / "engine.mjs").read_bytes()
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            names = [n for n in archive.namelist() if (n == "cli/engine.mjs" or n.endswith("/cli/engine.mjs"))
+                     and "__MACOSX/" not in n]
+            if len(names) != 1:
+                raise ValueError("Expected one cli/engine.mjs in the source ZIP")
+            return archive.read(names[0])
+    return path.read_bytes()
+
+def escape_js(script):
+    return re.sub(r"</script", lambda m: r"<\/script", script, flags=re.IGNORECASE)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--atlaspatch", type=Path, default=ROOT.parent, help="trusted AtlasPatch directory, source ZIP or bundled engine.mjs")
+    parser.add_argument("--output", type=Path, default=ROOT / "AtlasPatch-Studio.html")
+    args = parser.parse_args()
+    engine = base64.b64encode(read_engine(args.atlaspatch)).decode("ascii")
+    bundles = "\n".join("<script>\n" + escape_js((ROOT/"vendor"/f).read_text()) + "\n</script>"
+                        for f in ["pngjs.cjs", "jszip.cjs"])
+    source = "\n".join((ROOT/p).read_text() for p in ["src/atlas.mjs", "src/samples.mjs", "web/studio.mjs"])
+    html = (ROOT/"web/index.template.html").read_text().replace("<!--BUNDLES-->", bundles)
+    notices = "\n\n".join(f.name+"\n"+f.read_text() for f in sorted((ROOT/"vendor").glob("*-LICENSE")))
+    notices += "\n"+(ROOT.parent/"LICENSE").read_text()
+    for f in sorted((ROOT.parent/"licenses").glob("*")):
+        notices += "\n"+f.name+"\n"+f.read_text()
+    html = html.replace("</body>", '<script type="text/plain" id="third-party-notices">'+escape_js(notices)+'</script></body>')
+    html = html.replace("/*APP*/", 'const EMBEDDED_ENGINE="'+engine+'";\n'+escape_js(source))
+    args.output.write_text(html)
+    print(f"{args.output} ({args.output.stat().st_size} bytes)")
+
+if __name__ == "__main__":
+    main()

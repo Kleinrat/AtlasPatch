@@ -17,3 +17,13 @@ test "independent consumer updates atlas through the public API" {
     cursor.y == first.placements[0].y,
   )
 }
+
+///|
+test "consumer can invalidate only changed atlas coordinates" {
+  let first = @atlas.pack(8, 8, [{ id: "old", w: 2, h: 2, }], None).unwrap()
+  let next = @atlas.pack(8, 8, [{ id: "new", w: 2, h: 2, }], Some(first)).unwrap()
+  let delta = @atlas.diff_layout(first, next).unwrap()
+  assert_true(@atlas.validate_layout(next) is Ok(_))
+  assert_true(delta.added == ["new"] && delta.removed == ["old"])
+  assert_true(delta.moved.is_empty() && delta.resized.is_empty())
+}

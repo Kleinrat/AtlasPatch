@@ -9,21 +9,64 @@ priv struct Request {
 }
 
 ///|
+#derive(@json.FromJson)
+priv struct CompareRequest {
+  before : @atlas.Layout
+  after : @atlas.Layout
+}
+
+///|
+/// Derived Int32 decoding permits fractional input. Pixel coordinates and
+/// budget fields must be integral; leave extension fields to their owners.
+fn integer_fields(value : Json, keys : Array[String]) -> Bool {
+  guard value is Object(fields) else { return false }
+  for key in keys {
+    if fields.get(key) is Some(Number(n, ..)) && n != n.trunc() {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn integer_items(value : Json, field : String, keys : Array[String]) -> Bool {
+  guard value is Object(fields) && fields.get(field) is Some(Array(items)) else {
+    return false
+  }
+  items.all(item => integer_fields(item, keys))
+}
+
+///|
+fn integer_layout(value : Json) -> Bool {
+  integer_fields(value, ["width", "height", "pages"]) &&
+  integer_items(value, "placements", ["page", "x", "y", "w", "h"])
+}
+
+///|
+fn error_json(message : String) -> String {
+  ({ "error": message } : Json).stringify()
+}
+
+///|
+#export_name("layout_json")
 pub fn layout_json(text : String) -> String {
   let req : Request = try {
     let value = @json.parse(text)
     if value is Object(fields) && fields.get("previous") is Some(Null) {
       fields.remove("previous")
     }
-    if value is Object(fields) && fields.get("move_budget") is Some(raw) {
-      let n : Double = @json.from_json(raw)
-      if n != n.trunc() {
-        return ({ "error": "move_budget must be an integer" } : Json).stringify()
-      }
+    if !integer_fields(value, ["width", "height", "move_budget"]) ||
+      !integer_items(value, "sprites", ["w", "h"]) {
+      return error_json("dimensions and move_budget must be integers")
+    }
+    if value is Object(fields) &&
+      fields.get("previous") is Some(old) &&
+      !integer_layout(old) {
+      return error_json("invalid previous layout geometry")
     }
     @json.from_json(value)
   } catch {
-    _ => return ({ "error": "invalid request JSON" } : Json).stringify()
+    _ => return error_json("invalid request JSON")
   }
   match
     @atlas.pack(
@@ -34,6 +77,47 @@ pub fn layout_json(text : String) -> String {
       move_budget=req.move_budget.unwrap_or(0),
     ) {
     Ok(layout) => @json.to_json(layout).stringify()
-    Err(message) => ({ "error": message } : Json).stringify()
+    Err(message) => error_json(message)
+  }
+}
+
+///|
+#export_name("diff_json")
+pub fn diff_json(text : String) -> String {
+  let req : CompareRequest = try {
+    let value = @json.parse(text)
+    guard value is Object(fields) &&
+      fields.get("before") is Some(before) &&
+      fields.get("after") is Some(after) &&
+      integer_layout(before) &&
+      integer_layout(after) else {
+      return error_json("invalid comparison geometry")
+    }
+    @json.from_json(value)
+  } catch {
+    _ => return error_json("invalid comparison JSON")
+  }
+  match @atlas.diff_layout(req.before, req.after) {
+    Ok(delta) => @json.to_json(delta).stringify()
+    Err(message) => error_json(message)
+  }
+}
+
+///|
+/// Return JSON null for a valid layout, or an object with an error message.
+#export_name("validate_json")
+pub fn validate_json(text : String) -> String {
+  let plan : @atlas.Layout = try {
+    let value = @json.parse(text)
+    if !integer_layout(value) {
+      return error_json("invalid layout geometry")
+    }
+    @json.from_json(value)
+  } catch {
+    _ => return error_json("invalid layout JSON")
+  }
+  match @atlas.validate_layout(plan) {
+    Ok(_) => "null"
+    Err(message) => error_json(message)
   }
 }

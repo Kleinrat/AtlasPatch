@@ -1,0 +1,28 @@
+name: AtlasPatch verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install MoonBit and Pillow
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install-moonbit.sh"
+          bash "$RUNNER_TEMP/install-moonbit.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          python3 -m pip install -r requirements.txt
+      - name: Verify distributed engine, sources, PNGs and Studio
+        run: sh scripts/verify.sh
+      - name: Rebuild compiler output and verify its public interface
+        run: |
+          sh scripts/build.sh
+          node tests/check_layout.mjs
+          python3 tests/test_delta.py

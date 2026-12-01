@@ -13,12 +13,18 @@ def changed_mask(left, right):
 def patches(mask, tile=16):
     """Merge adjacent dirty tiles into runs, then extend equal runs vertically."""
     width, height = mask.size
+    if tile < 1:
+        raise ValueError("tile must be positive")
+    bounds = mask.getbbox()
+    if bounds is None:
+        return []
+    left, top, right, bottom = bounds
     active = {}
     done = []
-    for y in range(0, height, tile):
+    for y in range(top // tile * tile, bottom, tile):
         y1 = min(y + tile, height)
         runs = []
-        for x in range(0, width, tile):
+        for x in range(left // tile * tile, right, tile):
             x1 = min(x + tile, width)
             if mask.crop((x, y, x1, y1)).getbbox() is None:
                 continue

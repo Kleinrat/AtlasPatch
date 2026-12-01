@@ -1,0 +1,81 @@
+"""Shared layout bridge, manifest I/O and destination handling."""
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+from PIL import Image
+
+FORMAT = "atlaspatch/1"
+ENGINE = Path(__file__).with_name("layout.mjs")
+
+
+def engine_request(command, request):
+    node = os.environ.get("ATLASPATCH_NODE", "node")
+    result = subprocess.run([node, str(ENGINE), command], input=json.dumps(request),
+                            capture_output=True, text=True, check=True)
+    data = json.loads(result.stdout)
+    if "error" in data:
+        raise ValueError(data["error"])
+    return data
+
+
+def layout(width, height, sprites, previous=None, move_budget=0):
+    return engine_request("pack", dict(width=width, height=height, sprites=sprites,
+                                       previous=previous, move_budget=move_budget))
+
+
+def diff_layout(before, after):
+    return engine_request("diff", dict(before=before, after=after))
+
+
+def decode_json(text):
+    # JSON permits 8.0 and 8e0 where the MoonBit engine expects integer pixels.
+    def integral_float(token):
+        number = float(token)
+        return int(number) if number.is_integer() else number
+    return json.loads(text, parse_float=integral_float)
+
+
+def load_manifest(folder):
+    doc = decode_json((folder / "atlas.json").read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or doc.get("format") != FORMAT or not isinstance(doc.get("layout"), dict):
+        raise ValueError("expected atlaspatch/1 manifest with a layout object")
+    plan = doc["layout"]
+    if any(k not in plan for k in ("width", "height", "pages", "placements")):
+        raise ValueError("incomplete atlas layout")
+    return plan
+
+
+def write_manifest(folder, plan):
+    data = dict(format=FORMAT, layout=plan)
+    (folder / "atlas.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+@contextmanager
+def new_directory(dest):
+    if os.path.lexists(dest):
+        raise ValueError(f"output already exists: {dest}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".atlaspatch-", dir=dest.parent))
+    try:
+        yield tmp
+        if os.path.lexists(dest):
+            raise ValueError(f"output already exists: {dest}")
+        tmp.rename(dest)
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp)
+
+
+def read_page(folder, plan, index):
+    size = (plan["width"], plan["height"])
+    if index >= plan["pages"]:
+        return Image.new("RGBA", size)
+    with Image.open(folder / f"page-{index}.png") as image:
+        if image.format != "PNG" or image.size != size or getattr(image, "n_frames", 1) != 1:
+            raise ValueError("expected a single PNG page matching the manifest dimensions")
+        return image.convert("RGBA")

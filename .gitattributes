@@ -1,0 +1,3 @@
+cli/engine.mjs linguist-generated=true
+**/pkg.generated.mbti linguist-generated=true
+studio/vendor/** linguist-vendored=true
