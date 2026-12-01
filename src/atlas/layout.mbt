@@ -149,6 +149,20 @@ fn arrange(
 }
 
 ///|
+fn sprites_by_area(sprites : Array[Sprite]) -> Array[Sprite] {
+  let ordered = sprites.copy()
+  ordered.sort_by((a, b) => {
+    let delta = b.w * b.h - a.w * a.h
+    if delta == 0 {
+      a.id.lexical_compare(b.id)
+    } else {
+      delta
+    }
+  })
+  ordered
+}
+
+///|
 /// The default pins all surviving same-sized sprites. When requested, a move
 /// budget allows these sprites to change origin only to reduce the page count.
 /// Resized sprites still follow the original placement rules.
@@ -192,37 +206,52 @@ pub fn pack(
     }
   }
   anchors.sort_by((a, b) => a.id.lexical_compare(b.id))
-  // Image-only and deletion-only updates need no free-space reconstruction.
-  // Trailing empty pages retire; anchors on interior pages retain their index.
-  if anchors.length() == sprites.length() {
-    let mut pages = 0
-    for p in anchors {
-      pages = @cmp.maximum(pages, p.page + 1)
+  // Existing geometry is already the stable solution when nothing needs
+  // placement. Delay ordering sprites until a compaction trial can use it.
+  let ordered = if anchors.length() == sprites.length() {
+    None
+  } else {
+    Some(sprites_by_area(sprites))
+  }
+  let stable : Layout = match ordered {
+    None => {
+      let mut pages = 0
+      for p in anchors {
+        pages = @cmp.maximum(pages, p.page + 1)
+      }
+      { width: w, height: h, pages, placements: anchors, }
     }
-    let stable : Layout = { width: w, height: h, pages, placements: anchors, }
-    let capacity = (w * h).to_int64()
-    if move_budget == 0 || pages.to_int64() <= (area + capacity - 1L) / capacity {
-      return Ok(stable)
+    Some(sorted) => {
+      guard arrange(w, h, sorted, anchors, Map([]), 65536) is Some(plan) else {
+        return Err("too many pages")
+      }
+      plan
     }
   }
-  let ordered = sprites.copy()
-  ordered.sort_by((a, b) => {
-    let delta = b.w * b.h - a.w * a.h
-    if delta == 0 {
-      a.id.lexical_compare(b.id)
-    } else {
-      delta
-    }
-  })
-  guard arrange(w, h, ordered, anchors, Map([]), 65536) is Some(stable) else {
-    return Err("too many pages")
-  }
-  let page_area = (w * h).to_int64()
-  let minimum_pages = (area + page_area - 1L) / page_area
+  let capacity = (w * h).to_int64()
+  let area_floor = (area + capacity - 1L) / capacity
   if move_budget == 0 ||
     anchors.is_empty() ||
-    stable.pages.to_int64() <= minimum_pages {
+    stable.pages.to_int64() <= area_floor {
     return Ok(stable)
   }
-  Ok(compact(stable, ordered, anchors, move_budget))
+  let (min_pages, required_moves) = compaction_floor(
+    stable.pages,
+    anchors,
+    area_floor.to_int(),
+    move_budget,
+  )
+  if min_pages == stable.pages {
+    return Ok(stable)
+  }
+  Ok(
+    compact(
+      stable,
+      ordered.unwrap_or_else(() => sprites_by_area(sprites)),
+      anchors,
+      move_budget,
+      min_pages,
+      required_moves,
+    ),
+  )
 }

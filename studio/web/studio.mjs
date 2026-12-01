@@ -4,6 +4,7 @@ const fmt = n => n.toLocaleString("zh-CN");
 const size = n => n<1024 ? n+" B" : (n/1024).toFixed(2)+" KiB";
 let current, replay, report, revision=0, selectedScene="edit", engineFn;
 const controls=["verify","savePatch","saveBase","saveTarget","saveReplay","saveBest"];
+const importControls=["baseDir","targetDir","rawOld","rawNew"];
 function message(text, error=false){
   $("message").textContent=text;$("message").classList.toggle("error",error);
 }
@@ -17,11 +18,26 @@ function save(bytes,name,type){
   a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),15000);
 }
+function draw(id,img){
+  const {width:w,height:h}=img;
+  const canvas=$(id);canvas.width=w;canvas.height=h;
+  canvas.style.width=$("zoom").value==="fit"?"100%":String(w*Number($("zoom").value))+"px";
+  const ctx=canvas.getContext("2d"),data=ctx.createImageData(w,h);data.data.set(img.data);ctx.putImageData(data,0,0);return ctx;
+}
 function renderPage(){
   if(!current)return;
-  const {base,target,delta}=current,i=Number($("page").value),w=target.layout.width,h=target.layout.height;
-  const a=base.images[i],b=target.images[i],empty=(!a||!b)?kit.blank(w,h):null;
-  const old=a||empty,next=b||empty,{mask}=kit.changed(old,next),heat=kit.blank(w,h);
+  const {base,target,delta}=current,i=Number($("page").value);
+  const {width:w,height:h}=(target||base).layout;
+  const a=base?.images[i],b=target?.images[i];
+  $("oldFigure").hidden=!base;$("newFigure").hidden=!target;
+  $("heatFigure").hidden=!delta;$("legend").hidden=!delta;
+  $("oldTitle").textContent=a?"旧版":"旧版 · 无此页";$("newTitle").textContent=b?"新版":"新版 · 无此页";
+  const empty=(!a && base || !b && target)?kit.blank(w,h):null;
+  const old=a||empty,next=b||empty;
+  if(base)draw("before",old);
+  if(target)draw("after",next);
+  if(!delta)return;
+  const {mask}=kit.changed(old,next),heat=kit.blank(w,h);
   for(let j=0;j<mask.length;j++){
     const o=j*4,opaque=old.data[o+3]||next.data[o+3];
     heat.data[o]=mask[j]?248:opaque?84:35;
@@ -29,19 +45,19 @@ function renderPage(){
     heat.data[o+2]=mask[j]?85:opaque?97:46;
     heat.data[o+3]=255;
   }
-  function draw(id,img){
-    const canvas=$(id);canvas.width=w;canvas.height=h;
-    canvas.style.width=$("zoom").value==="fit"?"100%":String(w*Number($("zoom").value))+"px";
-    const ctx=canvas.getContext("2d"),data=ctx.createImageData(w,h);data.data.set(img.data);ctx.putImageData(data,0,0);return ctx;
-  }
-  draw("before",old);draw("after",next);const ctx=draw("heat",heat);
+  const ctx=draw("heat",heat);
   const summary=delta.summaries[i];ctx.strokeStyle="#70ffaf";ctx.lineWidth=1;
   for(const r of summary?.rects||[])ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);
-  $("oldTitle").textContent=a?"旧版":"旧版 · 无此页";$("newTitle").textContent=b?"新版":"新版 · 无此页";
   $("pageStats").textContent=summary?summary.mode+" · "+fmt(summary.changed)+" 个变化像素 · "+summary.rects.length+" 个矩形":"空图集";
 }
 function renderItems(){
   if(!current)return;
+  if(!current.delta){
+    const atlas=current.base||current.target;
+    $("breakdown").textContent=atlas.layout.placements.length+" 件素材，等待另一版图集。";
+    $("items").replaceChildren();
+    return;
+  }
   const items=current.delta.items, counts=new Map();
   for(const {kind} of items)counts.set(kind,(counts.get(kind)||0)+1);
   $("breakdown").textContent=[...counts].map(([k,v])=>k+" "+v).join(" · ")||"无素材";
@@ -58,40 +74,60 @@ function renderItems(){
 function render(){
   const {base,target,delta,fullBytes,tag,note,scene}=current;
   $("sourceTag").textContent=tag;$("sceneNote").textContent=note;
-  $("nChanged").textContent=fmt(delta.changedPixels);$("nPatch").textContent=size(delta.bytes.length);
-  $("nFull").textContent=size(fullBytes.length);
-  const saving=100*(1-delta.bytes.length/fullBytes.length);
-  $("nRatio").textContent=(saving>=0?"省 ":"增 ")+Math.abs(saving).toFixed(1)+"%";
-  const route=kit.delivery(delta,fullBytes);
-  $("route").textContent=({patch:"发送补丁",full:"发送完整新版",skip:"版本一致，跳过传输"})[route.mode]+" · "+fmt(route.bytes)+" B";
-  $("nPatch").title=delta.bytes.length+" B";$("nFull").title=fullBytes.length+" B";
-  $("replayDetail").textContent="旧版 "+base.layout.pages+" 页 → 新版 "+target.layout.pages+" 页 · 写入 "+fmt(delta.copiedPixels)+" 像素";
+  $("metrics").hidden=!delta;
+  $("showAll").disabled=!delta;
+  if(delta){
+    $("nChanged").textContent=fmt(delta.changedPixels);$("nPatch").textContent=size(delta.bytes.length);
+    $("nFull").textContent=size(fullBytes.length);
+    const saving=100*(1-delta.bytes.length/fullBytes.length);
+    $("nRatio").textContent=(saving>=0?"省 ":"增 ")+Math.abs(saving).toFixed(1)+"%";
+    const route=kit.delivery(delta,fullBytes);
+    $("route").textContent=({patch:"发送补丁",full:"发送完整新版",skip:"版本一致，跳过传输"})[route.mode]+" · "+fmt(route.bytes)+" B";
+    $("nPatch").title=delta.bytes.length+" B";$("nFull").title=fullBytes.length+" B";
+    $("replayDetail").textContent="旧版 "+base.layout.pages+" 页 → 新版 "+target.layout.pages+" 页 · 写入 "+fmt(delta.copiedPixels)+" 像素";
+  }else{
+    for(const id of ["nChanged","nPatch","nFull","nRatio"]){$(id).textContent="—";$(id).title="";}
+    $("route").textContent="";
+    $("replayDetail").textContent="";
+  }
   for(const btn of $("scenarios").querySelectorAll("button"))btn.setAttribute("aria-pressed",String(btn.dataset.key===scene));
-  const pages=Math.max(base.images.length,target.images.length);
+  const pages=Math.max(base?.images.length||0,target?.images.length||0);
   selectOptions($("page"),Array.from({length:pages},(_,i)=>[String(i),String(i+1)+" / "+pages]));
-  selectOptions($("sprite"),target.layout.placements.map(p=>[p.id,p.id+" ("+p.w+"×"+p.h+")"]));
-  $("replacement").disabled=!target.layout.placements.length;
+  const editable=(base && (target||base))?.layout.placements||[];
+  selectOptions($("sprite"),editable.map(p=>[p.id,p.id+" ("+p.w+"×"+p.h+")"]));
+
   renderItems();renderPage();
 }
 function enable(){
-  for(const id of controls)$(id).disabled=!current;
+  const paired=!!current?.delta;
+  for(const id of importControls)$(id).disabled=false;
+  $("policy").disabled=!paired;
+  $("replacement").disabled=!current?.base || !(current.target||current.base).layout.placements.length;
+  $("patchFile").disabled=!current?.base;
+  for(const id of controls)$(id).disabled=!paired;
+  $("saveBase").disabled=!current?.base;
   $("saveReplay").disabled=!replay;
-  $("saveBest").disabled=!current||kit.delivery(current.delta,current.fullBytes).mode==="skip";
-  $("benchmark").disabled=!current;
+  $("saveBest").disabled=!paired||kit.delivery(current.delta,current.fullBytes).mode==="skip";
+  $("benchmark").disabled=!paired;
+  $("saveReport").disabled=!report;
 }
 async function update(prepare,success){
   const ticket=++revision,policy=$("policy").value;
-  report=null;$("saveReport").disabled=true;$("benchmark").disabled=true;$("benchWrap").hidden=true;
-  $("benchHint").textContent="在当前两版图集上逐项生成补丁，并记录实际包体大小及写入面积。";
-  controls.forEach(id=>$(id).disabled=true);message("正在计算补丁…");
+  $("saveReport").disabled=true;$("benchmark").disabled=true;
+  for(const id of [...controls,...importControls,"policy","replacement","patchFile"])$(id).disabled=true;
+  message("正在读取图集…");
   try{
     const state=await prepare();
     if(ticket!==revision)return;
-    const delta=await kit.makePatch(state.base,state.target,policy);
-    const fullBytes=await kit.writeAtlas(state.target);
+    const paired=!!(state.base && state.target);
+    if(paired)message("正在计算补丁…");
+    const delta=paired?await kit.makePatch(state.base,state.target,policy):null;
+    const fullBytes=paired?await kit.writeAtlas(state.target):null;
     if(ticket!==revision)return;
     current={...state,delta,fullBytes,policy};selectedScene=state.scene;replay=state.replayed||null;
-    render();message(success||"补丁已生成，可回放校验。");
+    report=null;$("benchWrap").hidden=true;
+    $("benchHint").textContent=paired?"在当前两版图集上逐项生成补丁，并记录实际包体大小及写入面积。":"载入两版图集后可比较策略。";
+    render();message(success||(paired?"补丁已生成，可回放校验。":state.note));
   }catch(e){if(ticket===revision){if(current)$("policy").value=current.policy;message(e.message,true);}}
   finally{if(ticket===revision)enable();}
 }
@@ -110,24 +146,36 @@ function onFiles(id,fn){
   $(id).onchange=async e=>{const files=Array.from(e.target.files);e.target.value="";if(files.length)await fn(files);};
 }
 const rootName=files=>(files[0].webkitRelativePath||files[0].name).split("/")[0];
+function imported(base,baseName,target,targetName,tag="自有图集"){
+  let note;
+  if(base && target)note="旧版 "+baseName+" · 新版 "+targetName;
+  else if(base)note="已载入旧版 "+baseName+"。请选择新版目录、替换单张素材或载入补丁。";
+  else note="已载入新版 "+targetName+"。请选择对应的旧版目录。";
+  return {base,baseName,target,targetName,tag,note};
+}
+function importBase(base,name,tag){
+  // A completed comparison belongs to its original base. Keep only a target
+  // that the user explicitly selected before choosing its base.
+  const waiting=current && !current.base;
+  return imported(base,name,waiting?current.target:null,waiting?current.targetName:null,tag);
+}
 onFiles("baseDir",files=>update(async()=>{
-  const base=await kit.fromFiles(files);
-  return {base,target:base,tag:"自有图集",note:"旧版目录 "+rootName(files)+" 已载入。可继续选新版目录或替换单张素材。"};
+  return importBase(await kit.fromFiles(files),rootName(files));
 }));
 onFiles("targetDir",files=>update(async()=>{
-  if(!current)throw new Error("请先选择旧版");
-  return {base:current.base,target:await kit.fromFiles(files),tag:"自有图集",note:"新版目录 "+rootName(files)+" · 与当前旧版比较"};
+  const target=await kit.fromFiles(files);
+  return imported(current?.baseName?current.base:null,current?.baseName,target,rootName(files));
 }));
 onFiles("replacement",files=>update(async()=>{
-  if(!current)throw new Error("缺少待替换的图集");
+  if(!current?.base)throw new Error("请先载入旧版图集");
   const id=$("sprite").value,img=kit.decode(new Uint8Array(await files[0].arrayBuffer()));
-  const target=kit.replace(current.target,id,img);
-  return {base:current.base,target,tag:"已替换素材",note:id+" 已从 "+files[0].name+" 载入。"};
+  const target=kit.replace(current.target||current.base,id,img);
+  return {base:current.base,baseName:current.baseName,target,tag:"已替换素材",note:id+" 已从 "+files[0].name+" 载入。"};
 }));
 onFiles("patchFile",files=>update(async()=>{
-  if(!current)throw new Error("请先载入补丁对应的旧版");
+  if(!current?.base)throw new Error("请先载入补丁对应的旧版");
   const base=current.base,bytes=new Uint8Array(await files[0].arrayBuffer()),target=await kit.applyPatch(base,bytes);
-  return {base,target,replayed:target,tag:"外部补丁",note:files[0].name+" 已通过基线与目标校验。工作台现按所选策略重新生成差异。"};
+  return {base,baseName:current.baseName,target,replayed:target,tag:"外部补丁",note:files[0].name+" 已通过基线与目标校验。工作台现按所选策略重新生成差异。"};
 },"外部补丁已成功回放，可下载结果。"));
 $("verify").onclick=async()=>{
   if(!current)return;const state=current,ticket=revision;$("verify").disabled=true;
@@ -160,13 +208,16 @@ async function rawAssets(files){
 }
 for(const [id,incr] of [["rawOld",false],["rawNew",true]]){
   onFiles(id,files=>update(async()=>{
-    const previous=incr?current?.base:null;
-    if(incr&&!previous)throw new Error("请先载入旧版");
+    const previous=incr && current?.baseName?current.base:null;
+    if(incr&&!previous)throw new Error("增量打包前，请先导入旧版图集或打包旧版素材。");
     const w=previous?.layout.width??Number($("packW").value),h=previous?.layout.height??Number($("packH").value);
     const budget=incr?Number($("budget").value):0;
     if(![w,h,budget].every(Number.isSafeInteger)||w<1||h<1||budget<0)throw new Error("请输入有效的页尺寸和移动预算");
     const target=kit.pack(await rawAssets(files),previous,w,h,budget,engineFn);
-    return {base:previous||target,target,tag:"MoonBit 引擎",note:rootName(files)+" · 移动预算 "+budget+" · 页面 "+w+" × "+h};
+    const name=rootName(files);
+    if(!incr)return importBase(target,name,"MoonBit 引擎");
+    const state=imported(previous,current.baseName,target,name,"MoonBit 引擎");
+    return {...state,note:state.note+" · 移动预算 "+budget+" · 页面 "+w+" × "+h};
   }));
 }
 if(typeof EMBEDDED_ENGINE==="string"&&EMBEDDED_ENGINE){

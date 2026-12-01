@@ -2,7 +2,7 @@
 
 [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
 
-一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.3.0。MoonBit 核心负责布局、几何校验和坐标差异；命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.3.1。MoonBit 核心负责布局、几何校验和坐标差异；命令行与离线工作台可以生成、交换和应用同一格式的补丁。
 
 ## 从这里验证项目
 
@@ -135,6 +135,12 @@ python examples/benchmark_serve_index.py /path/to/node_modules/serve-index
 
 计时包含 JSON 解析、几何处理和结果序列化。PNG 编解码耗时另计。运行 `node examples/benchmark_updates.mjs` 可测本机版本；追加两个引擎路径可复现对照。复杂碎片布局的压页效果仍受搜索预算限制。
 
+### 移动预算下的删除更新
+
+v0.3.1 在只保留旧素材时直接复用仍有效的坐标。算法用末页必须搬走的素材数量判断预算能否省下一页；如果已经达到页数下界且只搬动了必需素材，便结束候选搜索。
+
+在本机的固定样例中，从 1,024 件删除到 512 件，移动预算为 1，新旧版本都返回 4 页、移动 0 件；v0.3.0 的耗时中位数为 7.20 ms，v0.3.1 为 1.53 ms。可运行 `node examples/benchmark_compaction.mjs 旧引擎路径 cli/engine.mjs` 复现。脚本检查两版输出相同，预热 4 次后交替测量 9 次，计时含 JSON 读写。
+
 ## 构建和测试
 
 开发时使用 MoonBit 工具链；已在 macOS ARM64、moon 0.1.20261126 下验证 JS 与 native 核心测试。更新核心后重新生成随包引擎：
@@ -158,3 +164,5 @@ MoonBit 单测覆盖空位复用、非法旧布局、输入校验和退役页。
 - `tests`　独立几何验证与跨语言补丁回放
 
 许可证和依赖来源见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
+
+发布维护者可在 Git 克隆中执行 `python3 scripts/package.py out/release`，从当前提交生成源码 ZIP、独立 HTML 和 SHA-256 校验文件。

@@ -1,4 +1,26 @@
 ///|
+/// Dropping a suffix of pages forces every surviving anchor in it to move.
+/// Combine that budget constraint with the lower bound from total sprite area.
+fn compaction_floor(
+  pages : Int32,
+  anchors : Array[Placement],
+  area_floor : Int32,
+  budget : Int32,
+) -> (Int32, Int32) {
+  let counts = Array::make(pages, 0)
+  for p in anchors {
+    counts[p.page] += 1
+  }
+  let mut remaining = pages
+  let mut required = 0
+  while remaining > area_floor && counts[remaining - 1] <= budget - required {
+    remaining -= 1
+    required += counts[remaining]
+  }
+  (remaining, required)
+}
+
+///|
 /// Compare page counts first, then the number and total area of moved
 /// same-sized sprites. The former is a hard budget, the latter a tie-breaker.
 fn compact(
@@ -6,12 +28,10 @@ fn compact(
   ordered : Array[Sprite],
   anchors : Array[Placement],
   budget : Int32,
+  min_pages : Int32,
+  required_moves : Int32,
 ) -> Layout {
-  // Retiring the final page requires moving all its surviving anchors.
   let last_page = stable.pages - 1
-  if anchors.filter(p => p.page == last_page).length() > budget {
-    return stable
-  }
   let original : Map[String, Placement] = Map([])
   for p in anchors {
     original[p.id] = p
@@ -19,6 +39,7 @@ fn compact(
   let mut best = stable
   let mut best_moves = 0
   let mut best_area = 0L
+  let mut optimal = false
   fn consider(trial : Layout) -> Unit {
     if trial.pages >= stable.pages || trial.pages > best.pages {
       return
@@ -41,6 +62,9 @@ fn compact(
       best = trial
       best_moves = moves
       best_area = area
+      // At this floor, the mandatory moves identify the exact set of anchors.
+      // Their area is fixed, so further trials cannot improve any tie-breaker.
+      optimal = trial.pages == min_pages && moves == required_moves
     }
   }
   // A clean rebuild may already meet the budget. It also gives a useful
@@ -49,6 +73,9 @@ fn compact(
   if arrange(stable.width, stable.height, ordered, [], Map([]), 65536)
     is Some(full) {
     consider(full)
+    if optimal {
+      return best
+    }
     for p in full.placements {
       if original.get(p.id) is Some(old) &&
         (p.page != old.page || p.x != old.x || p.y != old.y) {
@@ -77,6 +104,9 @@ fn compact(
     }
   })
   fn attempt(released : Map[String, Bool]) -> Unit {
+    if optimal {
+      return
+    }
     let limit = @cmp.minimum(stable.pages - 1, best.pages)
     if anchors.any(p => p.page >= limit && !released.contains(p.id)) {
       return

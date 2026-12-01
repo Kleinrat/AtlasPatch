@@ -164,3 +164,40 @@ test "geometry diff treats relocation and resize as independent changes" {
   assert_true(delta.moved == ["a"] && delta.resized == ["a"])
   assert_true(diff_layout(old, { ..next, width: 9, }) is Err(_))
 }
+
+///|
+test "a deletion-only update cannot retire more anchors than the budget" {
+  let cell : Placement = { id: "a", page: 0, x: 0, y: 0, w: 2, h: 2, }
+  let old : Layout = {
+    width: 8,
+    height: 8,
+    pages: 4,
+    placements: [
+      cell,
+      { ..cell, id: "removed", x: 4, },
+      { ..cell, id: "x", page: 2, },
+      { ..cell, id: "y", page: 2, x: 2, },
+      { ..cell, id: "z", page: 3, },
+    ],
+  }
+  let sprites : Array[Sprite] = ["z", "x", "a", "y"].map(id => {
+    id,
+    w: 2,
+    h: 2,
+  })
+  let stable = pack(8, 8, sprites, Some(old)).unwrap()
+  let (pages, moves) = compaction_floor(stable.pages, stable.placements, 1, 1)
+  assert_true(pages == 3 && moves == 1)
+  let next = pack(8, 8, sprites, Some(old), move_budget=1).unwrap()
+  let delta = diff_layout(stable, next).unwrap()
+  assert_true(next.pages == 3 && delta.moved == ["z"])
+  let strict = pack(8, 8, sprites, Some(next), move_budget=1).unwrap()
+  assert_true(
+    strict.pages == 3 && diff_layout(next, strict).unwrap().moved.is_empty(),
+  )
+  let enough = pack(8, 8, sprites, Some(old), move_budget=3).unwrap()
+  assert_true(
+    enough.pages == 1 &&
+    diff_layout(stable, enough).unwrap().moved == ["x", "y", "z"],
+  )
+}

@@ -55,13 +55,33 @@ test("built offline UI: seven scenes, policies, patch replay, imports, errors, e
   }
   const feed=(id,fs)=>get(id).onchange({target:{files:fs,value:"selected"}});
   const old=await files("base-atlas.zip"),next=await files("target-atlas.zip");
-  await feed("baseDir",old);assert.equal(get("nChanged").textContent,"0");
+  // Opening a new atlas first must leave the sample behind. A failed old import
+  // must retain that pending target until the matching old directory is read.
+  await feed("targetDir",next);
+  assert.equal(get("metrics").hidden,true);assert.equal(get("oldFigure").hidden,true);
+  assert.equal(get("newFigure").hidden,false);assert.equal(get("heatFigure").hidden,true);
+  assert.equal(get("verify").disabled,true);assert.equal(get("savePatch").disabled,true);
+  assert.equal(get("replacement").disabled,true);assert.match(get("sceneNote").textContent,/请选择对应的旧版目录/);
+  await feed("baseDir",[]); // cancelling the picker does not clear the target
+  await feed("baseDir",old.filter(f=>f.name!=="atlas.json"));
+  assert.equal(get("newFigure").hidden,false);assert.equal(get("verify").disabled,true);
+  await feed("baseDir",old);
+  assert.equal(get("nChanged").textContent,"420");assert.equal(get("metrics").hidden,false);
+  await get("verify").click();assert.match(get("message").textContent,/校验通过/);
+  // Starting another project with an old version does not compare it with itself.
+  await feed("baseDir",old);
+  assert.equal(get("metrics").hidden,true);assert.equal(get("newFigure").hidden,true);
+  assert.equal(get("saveBase").disabled,false);assert.equal(get("replacement").disabled,false);
+  assert.equal(get("benchmark").disabled,true);assert.equal(get("saveReplay").disabled,true);
   await feed("targetDir",next);assert.equal(get("nChanged").textContent,"420");
   const patch={name:"old-update.atpatch",arrayBuffer:()=>downloads.get("update.atpatch").arrayBuffer()};
   await feed("patchFile",[patch]);assert.match(get("message").textContent,/成功回放/);
   await get("saveReplay").click();assert.ok(downloads.has("replayed-atlas.zip"));
+  await get("benchmark").click();
   const image=next.find(e=>e.name==="page-0.png");
   await feed("replacement",[image]);assert.match(get("message").textContent,/尺寸/);
+  assert.equal(get("benchWrap").hidden,false);assert.equal(get("saveReport").disabled,false);
+  assert.equal(get("saveReplay").disabled,false);
   // Build one sprite of the required size and exercise the successful replacement flow.
   const replacement=vm.runInContext("(()=>{const p=new png.PNG({width:24,height:24});return png.PNG.sync.write(p)})()",context);
   await feed("replacement",[{name:"empty.png",arrayBuffer:async()=>Uint8Array.from(replacement).buffer}]);
@@ -71,7 +91,12 @@ test("built offline UI: seven scenes, policies, patch replay, imports, errors, e
   // Use the actual embedded MoonBit artifact for the original raw-folder path.
   get("packW").value="64";get("packH").value="64";get("budget").value="2";
   const raw=name=>({name,webkitRelativePath:"art/"+name,arrayBuffer:async()=>Uint8Array.from(replacement).buffer});
-  await feed("rawOld",[raw("a.png")]);await feed("rawNew",[raw("a.png"),raw("b.png")]);
+  await get("scenarios").children[0].click();
+  await feed("rawNew",[raw("b.png")]);assert.match(get("message").textContent,/先导入旧版/);
+  assert.equal(get("sourceTag").textContent,"内置样例");
+  await feed("rawOld",[raw("a.png")]);assert.equal(get("heatFigure").hidden,true);
+  await feed("replacement",[raw("replacement.png")]);assert.equal(get("metrics").hidden,false);
+  await feed("rawNew",[raw("a.png"),raw("b.png")]);
   assert.equal(get("sourceTag").textContent,"MoonBit 引擎");
   assert.equal(get("sprite").children.length,2);
   await get("verify").click();assert.match(get("message").textContent,/校验通过/);

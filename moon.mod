@@ -1,6 +1,6 @@
 name = "Kleinrat/atlaspatch"
 
-version = "0.3.0"
+version = "0.3.1"
 
 description = "Stable incremental placement for fixed-size sprite atlas pages"
 

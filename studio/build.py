@@ -33,7 +33,11 @@ def main():
     bundles = "\n".join("<script>\n" + escape_js((ROOT/"vendor"/f).read_text()) + "\n</script>"
                         for f in ["pngjs.cjs", "jszip.cjs"])
     source = "\n".join((ROOT/p).read_text() for p in ["src/atlas.mjs", "src/samples.mjs", "web/studio.mjs"])
-    html = (ROOT/"web/index.template.html").read_text().replace("<!--BUNDLES-->", bundles)
+    version = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"$', (ROOT.parent/"moon.mod").read_text(), re.MULTILINE)
+    if version is None:
+        raise ValueError("Expected a semantic version in moon.mod")
+    template = (ROOT/"web/index.template.html").read_text()
+    html = template.replace("<!--VERSION-->", version[1]).replace("<!--BUNDLES-->", bundles)
     notices = "\n\n".join(f.name+"\n"+f.read_text() for f in sorted((ROOT/"vendor").glob("*-LICENSE")))
     notices += "\n"+(ROOT.parent/"LICENSE").read_text()
     for f in sorted((ROOT.parent/"licenses").glob("*")):
