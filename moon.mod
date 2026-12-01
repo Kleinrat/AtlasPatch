@@ -8,4 +8,8 @@ license = "MIT"
 
 readme = "README.md"
 
+repository = "https://github.com/Kleinrat/AtlasPatch"
+
+keywords = [ "atlas", "sprites", "textures", "packing" ]
+
 preferred_target = "js"

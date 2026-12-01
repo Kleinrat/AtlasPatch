@@ -1,5 +1,9 @@
 name: AtlasPatch verification
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -26,3 +30,31 @@ jobs:
           sh scripts/build.sh
           node tests/check_layout.mjs
           python3 tests/test_delta.py
+      - name: Prepare verified Studio for Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/atlas-pages"
+          cp studio/AtlasPatch-Studio.html "$RUNNER_TEMP/atlas-pages/index.html"
+      - name: Upload Studio
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: ${{ runner.temp }}/atlas-pages
+
+  publish-studio:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Studio
+        id: deployment
+        uses: actions/deploy-pages@v4

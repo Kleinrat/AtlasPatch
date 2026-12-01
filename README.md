@@ -1,5 +1,7 @@
 # AtlasPatch
 
+[在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
+
 一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.3.0。MoonBit 核心负责布局、几何校验和坐标差异；命令行与离线工作台可以生成、交换和应用同一格式的补丁。
 
 ## 从这里验证项目
@@ -24,8 +26,6 @@ sh scripts/verify.sh
 ## 离线工作台与样例
 
 发行 ZIP 解压后打开 `studio/AtlasPatch-Studio.html`。从源码可运行 `python3 studio/build.py` 生成同一文件。工作台自带七种更新场景，支持装入原始 PNG 目录、查看图集、比较传输策略、导出补丁和校验回放。工作台说明见 [Studio 使用指南](studio/README.md)。
-
-
 
 执行下方“复现实验”命令后，打开生成的 `out/demo/AtlasPatch-Demo.html` 即可自行查看固定样例。默认打开双搬整理场景，可切换移动预算和页码，查看坐标及实际改变的像素。使用自有素材请运行下方打包命令。
 
