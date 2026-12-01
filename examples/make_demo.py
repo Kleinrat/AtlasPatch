@@ -1,4 +1,4 @@
-"""Build reproducible PNG fixtures, compare both policies, and write an offline viewer."""
+"""Build reproducible PNG fixtures, compare packing policies, and write an offline viewer."""
 import argparse
 import base64
 from io import BytesIO
@@ -13,6 +13,7 @@ from atlaspatch import bake, changed_mask, compare, read_page
 
 COLORS = ["#f6b457", "#5dd6c3", "#f37986", "#97bbff", "#c6a0f6", "#8ad68c", "#ffc4ae"]
 CASES = [
+    ("double", "双搬整理", "16 个方块中只留下对角线上的 4 个，再加入半页宽的长条。试试把旧图标搬动预算从 1 调到 2。", 32),
     ("game", "游戏道具", "100 件素材，删除 2 件、同尺寸换图 1 件，再增加 2 件大小不同的道具。", 128),
     ("map", "地图标记", "36 个标记的坐标与尺寸保持一致，只修改两个标记的外观，检查像素统计能否捕捉变化。", 96),
     ("holes", "空间碎片", "留下对角的两个方块，再加入一块长条。旧位置全部锁住时，空白面积足够，形状却放不下。", 32),
@@ -50,13 +51,15 @@ def create_case(base, key, page):
     v1, v2 = base / "v1", base / "v2"
     if key == "holes":
         specs = [(f"{i}.png", i, 16, 16, False) for i in range(4)]
+    elif key == "double":
+        specs = [(f"tile-{i:02}.png", i, 8, 8, False) for i in range(16)]
     elif key == "game":
         specs = [(f"item-{i:03}.png", i, 8+(i*7)%13, 8+(i*11)%13, False) for i in range(100)]
     else:
         specs = [(f"pin-{i:02}.png", i, 16, 16, False) for i in range(36)]
     save_assets(v1, specs)
     first = bake(v1, base / "old", (page, page))
-    if key == "holes":
+    if key in ("holes", "double"):
         keep = {p["id"] for p in first["placements"] if p["x"] == p["y"]}
         new = [s for s in specs if s[0] in keep] + [("strip.png", 5, 16, 32, False)]
     elif key == "game":
@@ -67,7 +70,10 @@ def create_case(base, key, page):
     save_assets(v2, new)
     inc = bake(v2, base / "stable", (page, page), first)
     full = bake(v2, base / "rebuild", (page, page))
-    return first, inc, full
+    plans = {"old": first, "stable": inc, "rebuild": full}
+    for n in (1, 2):
+        plans[f"budget{n}"] = bake(v2, base / f"budget{n}", (page, page), first, move_budget=n)
+    return plans
 
 
 def data_url(image):
@@ -81,14 +87,15 @@ def export(root):
     cases, record = [], {}
     for key, title, description, page in CASES:
         base = root / key
-        old, inc, full = create_case(base, key, page)
-        stats = {kind: compare(base / "old", base / kind) for kind in ("stable","rebuild")}
+        plans = create_case(base, key, page)
+        old = plans["old"]
+        stats = {kind: compare(base / "old", base / kind) for kind in plans if kind != "old"}
         record[key] = stats
         slides = []
-        for n in range(max(old["pages"], inc["pages"], full["pages"])):
+        for n in range(max(p["pages"] for p in plans.values())):
             old_im = read_page(base / "old", old, n)
             tiles = {}
-            for kind, plan in (("old", old), ("stable", inc), ("rebuild", full)):
+            for kind, plan in plans.items():
                 im = read_page(base / kind, plan, n)
                 mask = changed_mask(old_im, im)
                 overlay = Image.composite(Image.new("RGBA", im.size, "#ff637d"), im, mask)
@@ -99,12 +106,14 @@ def export(root):
     (root / "results.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
     template = Path(__file__).with_name("viewer.template.html").read_text(encoding="utf-8")
     case = cases[0]
-    labels = (("old", "旧版布局"), ("stable", "增量更新"), ("rebuild", "全量重排"))
+    labels = (("old", "旧版布局"), ("stable", "锁定旧位置"), ("budget2", "允许搬动 2 件"), ("rebuild", "全量重排"))
     fallback = "".join(
         f'<section class="card"><h2>{label}</h2><div class="pane"><img alt="{label}" src="{case["slides"][0][key]["art"]}"></div></section>'
         for key, label in labels)
-    rows = "".join(f'<tr><td>{label}</td><td>{case["stats"]["stable"][key]:,}</td><td>{case["stats"]["rebuild"][key]:,}</td></tr>'
-                   for label, key in (("同 ID 素材数", "retained"), ("搬动的旧素材", "moved"), ("变化像素", "changed_pixels"), ("总页数", "pages")))
+    rows = ""
+    for label, key in (("搬动的旧素材", "moved"), ("变化像素", "changed_pixels"), ("总页数", "pages")):
+        cells = "".join(f'<td>{case["stats"][mode][key]:,}</td>' for mode in ("stable", "budget2", "rebuild"))
+        rows += f"<tr><td>{label}</td>{cells}</tr>"
     html = (template.replace("/*CASE_DATA*/null", json.dumps(cases, ensure_ascii=False))
             .replace("<!--INITIAL_CARDS-->", fallback)
             .replace("<!--INITIAL_METRICS-->", rows)

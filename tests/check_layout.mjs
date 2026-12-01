@@ -8,8 +8,8 @@ function random(limit) {
   state=(Math.imul(1664525,state)+1013904223)>>>0;
   return state%limit;
 }
-function pack(sprites,previous=null) {
-  const result=JSON.parse(layout_json(JSON.stringify({width:16,height:16,sprites,previous})));
+function pack(sprites,previous=null,budget=undefined) {
+  const result=JSON.parse(layout_json(JSON.stringify({width:16,height:16,sprites,previous,move_budget:budget})));
   assert.equal(result.error,undefined);
   return result;
 }
@@ -40,9 +40,23 @@ for(let trial=0;trial<200;trial++) {
   verify(updated,next);
   assert.deepEqual(updated,pack([...next].reverse(),{...old,placements:[...old.placements].reverse()}));
   assert.deepEqual(updated,pack(next,updated));
+  let priorPages=updated.pages;
+  for(const budget of [0,1,2,6,64]) {
+    const plan=pack(next,old,budget);
+    verify(plan,next);
+    const count=plan.placements.filter(p=>{
+      const o=old.placements.find(o=>o.id===p.id);
+      return o && o.w===p.w && o.h===p.h && (o.x!==p.x || o.y!==p.y || o.page!==p.page);
+    }).length;
+    assert.ok(count<=budget);
+    assert.ok(plan.pages<=priorPages);
+    if(plan.pages===updated.pages) assert.deepEqual(plan,updated);
+    assert.deepEqual(plan,pack([...next].reverse(),{...old,placements:[...old.placements].reverse()},budget));
+    priorPages=plan.pages;
+  }
   for(const p of updated.placements) {
     const before=old.placements.find(o=>o.id===p.id);
     if(before && before.w===p.w && before.h===p.h) assert.deepEqual(p,before);
   }
 }
-console.log("200 seeded layout transitions passed: occupancy, identity, bounds, anchors, determinism and idempotence");
+console.log("200 seeded transitions × 5 budgets passed: occupancy, move budgets, stable fallback, deterministic ordering and nonincreasing page counts");

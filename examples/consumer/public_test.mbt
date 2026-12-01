@@ -6,6 +6,7 @@ test "independent consumer updates atlas through the public API" {
     32,
     [{ id: "cursor", w: 16, h: 16, }, { id: "icon", w: 4, h: 4, }],
     Some(first),
+    move_budget=1,
   ).unwrap()
   let cursor = second.placements[second.placements
     .search_by(p => p.id == "cursor")

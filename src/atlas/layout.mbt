@@ -145,19 +145,66 @@ fn validate_old(old : Layout, w : Int32, h : Int32) -> String? {
 }
 
 ///|
-/// With a previous layout, keep every surviving same-size sprite at its old
-/// coordinates. Unchanged page indices remain valid even when a middle page
-/// becomes empty. Passing None performs a full rebuild with the same heuristic.
+/// Build with a known set of fixed placements and already sorted sprites.
+/// A failed bounded trial can be discarded as soon as it needs another page.
+fn arrange(
+  w : Int32,
+  h : Int32,
+  ordered : Array[Sprite],
+  anchors : Array[Placement],
+  released : Map[String, Bool],
+  page_limit : Int32,
+) -> Layout? {
+  let pages : Array[Array[Rect]] = []
+  let out : Array[Placement] = []
+  let pinned : Map[String, Bool] = Map([])
+  for p in anchors {
+    if released.contains(p.id) {
+      continue
+    }
+    if p.page >= page_limit {
+      return None
+    }
+    while pages.length() <= p.page {
+      pages.push(fresh(w, h))
+    }
+    pages[p.page] = reserve(pages[p.page], p.rect())
+    out.push(p)
+    pinned[p.id] = true
+  }
+  for s in ordered {
+    if pinned.contains(s.id) {
+      continue
+    }
+    let p = place(pages, s, w, h)
+    if p.page >= page_limit {
+      return None
+    }
+    out.push(p)
+  }
+  out.sort_by((a, b) => a.id.lexical_compare(b.id))
+  Some({ width: w, height: h, pages: pages.length(), placements: out, })
+}
+
+///|
+/// The default pins all surviving same-sized sprites. When requested, a move
+/// budget allows these sprites to change origin only to reduce the page count.
+/// Resized sprites still follow the original placement rules.
 pub fn pack(
   w : Int32,
   h : Int32,
   sprites : Array[Sprite],
   previous : Layout?,
+  move_budget~ : Int32 = 0,
 ) -> Result[Layout, String] {
   if w <= 0 || h <= 0 || w > 16384 || h > 16384 {
     return Err("page dimensions must be in 1..16384")
   }
+  if move_budget < 0 {
+    return Err("move_budget must be non-negative")
+  }
   let required : Map[String, Sprite] = Map([])
+  let mut area = 0L
   for s in sprites {
     if s.id == "" || required.contains(s.id) {
       return Err("empty or duplicate sprite ID")
@@ -166,45 +213,38 @@ pub fn pack(
       return Err("sprite does not fit: " + s.id)
     }
     required[s.id] = s
+    area += (s.w * s.h).to_int64()
   }
-  let pages : Array[Array[Rect]] = []
-  let out : Array[Placement] = []
-  match previous {
-    Some(old) => {
-      if validate_old(old, w, h) is Some(msg) {
-        return Err(msg)
-      }
-      let ordered = old.placements.copy()
-      ordered.sort_by((a, b) => a.id.lexical_compare(b.id))
-      for p in ordered {
-        if required.get(p.id) is Some(s) && s.w == p.w && s.h == p.h {
-          while pages.length() <= p.page {
-            pages.push(fresh(w, h))
-          }
-          pages[p.page] = reserve(pages[p.page], p.rect())
-          out.push(p)
-          required.remove(p.id)
-        }
+  let anchors : Array[Placement] = []
+  if previous is Some(old) {
+    if validate_old(old, w, h) is Some(msg) {
+      return Err(msg)
+    }
+    for p in old.placements {
+      if required.get(p.id) is Some(s) && s.w == p.w && s.h == p.h {
+        anchors.push(p)
       }
     }
-    None => ()
   }
-  let pending = required.values().to_array()
-  pending.sort_by((a, b) => {
-    let area = b.w * b.h - a.w * a.h
-    if area == 0 {
+  anchors.sort_by((a, b) => a.id.lexical_compare(b.id))
+  let ordered = sprites.copy()
+  ordered.sort_by((a, b) => {
+    let delta = b.w * b.h - a.w * a.h
+    if delta == 0 {
       a.id.lexical_compare(b.id)
     } else {
-      area
+      delta
     }
   })
-  for s in pending {
-    let p = place(pages, s, w, h)
-    if p.page >= 65536 {
-      return Err("too many pages")
-    }
-    out.push(p)
+  guard arrange(w, h, ordered, anchors, Map([]), 65536) is Some(stable) else {
+    return Err("too many pages")
   }
-  out.sort_by((a, b) => a.id.lexical_compare(b.id))
-  Ok({ width: w, height: h, pages: pages.length(), placements: out, })
+  let page_area = (w * h).to_int64()
+  let minimum_pages = (area + page_area - 1L) / page_area
+  if move_budget == 0 ||
+    anchors.is_empty() ||
+    stable.pages.to_int64() <= minimum_pages {
+    return Ok(stable)
+  }
+  Ok(compact(stable, ordered, anchors, move_budget))
 }

@@ -6,7 +6,7 @@ import {
 }
 
 // Values
-pub fn pack(Int32, Int32, Array[Sprite], Layout?) -> Result[Layout, String]
+pub fn pack(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[Layout, String]
 
 // Errors
 

@@ -57,3 +57,65 @@ test "retire trailing pages while preserving interior page indices" {
   assert_true(keep_b.pages == 2 && keep_b.placements[0].page == 1)
   assert_true(pack(2, 2, [], Some(keep_b)).unwrap().pages == 0)
 }
+
+///|
+test "budget moves just one diagonal blocker and saves a page" {
+  let old : Layout = {
+    width: 8,
+    height: 8,
+    pages: 1,
+    placements: [
+      { id: "a", x: 0, y: 0, w: 4, h: 4, page: 0, },
+      { id: "b", x: 4, y: 4, w: 4, h: 4, page: 0, },
+    ],
+  }
+  let input : Array[Sprite] = [
+    { id: "a", w: 4, h: 4, },
+    { id: "b", w: 4, h: 4, },
+    { id: "long", w: 4, h: 8, },
+  ]
+  let strict = pack(8, 8, input, Some(old)).unwrap()
+  let compacted = pack(8, 8, input, Some(old), move_budget=1).unwrap()
+  assert_true(strict.pages == 2 && compacted.pages == 1)
+  let moved = compacted.placements.filter(p => {
+    old.placements.any(o => {
+      o.id == p.id && (o.x != p.x || o.y != p.y || o.page != p.page)
+    })
+  })
+  assert_true(moved.length() == 1)
+}
+
+///|
+test "a one-page result retains its original coordinates for any budget" {
+  let old : Layout = {
+    width: 8,
+    height: 8,
+    pages: 1,
+    placements: [{ id: "a", page: 0, x: 5, y: 5, w: 2, h: 2, }],
+  }
+  let input : Array[Sprite] = [{ id: "a", w: 2, h: 2, }]
+  let next = pack(8, 8, input, Some(old), move_budget=200).unwrap()
+  assert_true(
+    next.pages == 1 && next.placements[0].x == 5 && next.placements[0].y == 5,
+  )
+  assert_true(pack(8, 8, input, Some(old), move_budget=-1) is Err(_))
+}
+
+///|
+test "a retired middle page can be reclaimed when the sole higher anchor moves" {
+  let old : Layout = {
+    width: 8,
+    height: 8,
+    pages: 3,
+    placements: [
+      { id: "a", x: 0, y: 0, w: 8, h: 8, page: 0, },
+      { id: "z", x: 0, y: 0, w: 8, h: 8, page: 2, },
+    ],
+  }
+  let sprites : Array[Sprite] = [
+    { id: "a", w: 8, h: 8, },
+    { id: "z", w: 8, h: 8, },
+  ]
+  assert_true(pack(8, 8, sprites, Some(old)).unwrap().pages == 3)
+  assert_true(pack(8, 8, sprites, Some(old), move_budget=1).unwrap().pages == 2)
+}

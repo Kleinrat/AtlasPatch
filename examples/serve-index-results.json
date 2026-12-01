@@ -1,0 +1,29 @@
+{
+  "package": "serve-index",
+  "version": "1.9.2",
+  "source_icons": 90,
+  "retained": 35,
+  "original_pages": 6,
+  "policies": {
+    "stable": {
+      "pages": 6,
+      "moved": 0,
+      "changed_pixels": 14065
+    },
+    "budget1": {
+      "pages": 6,
+      "moved": 0,
+      "changed_pixels": 14065
+    },
+    "budget2": {
+      "pages": 3,
+      "moved": 2,
+      "changed_pixels": 14553
+    },
+    "rebuild": {
+      "pages": 3,
+      "moved": 2,
+      "changed_pixels": 14553
+    }
+  }
+}

@@ -16,8 +16,8 @@ FORMAT = "atlaspatch/1"
 ENGINE = Path(__file__).with_name("layout.mjs")
 
 
-def layout(width, height, sprites, previous=None):
-    request = dict(width=width, height=height, sprites=sprites, previous=previous)
+def layout(width, height, sprites, previous=None, move_budget=0):
+    request = dict(width=width, height=height, sprites=sprites, previous=previous, move_budget=move_budget)
     node = os.environ.get("ATLASPATCH_NODE", "node")
     response = subprocess.run([node, str(ENGINE)], input=json.dumps(request),
                               capture_output=True, text=True, check=True)
@@ -50,7 +50,7 @@ def get_assets(folder):
     return sizes, files
 
 
-def bake(assets, dest, page=None, previous=None):
+def bake(assets, dest, page=None, previous=None, move_budget=0):
     assets, dest = assets.resolve(), dest.resolve()
     if dest == assets or assets in dest.parents:
         raise ValueError("output must be outside the input asset folder")
@@ -59,7 +59,7 @@ def bake(assets, dest, page=None, previous=None):
     if page is None:
         page = (previous["width"], previous["height"]) if previous else (256, 256)
     sizes, files = get_assets(assets)
-    plan = layout(*page, sizes, previous)
+    plan = layout(*page, sizes, previous, move_budget)
     dest.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".atlaspatch-", dir=dest.parent))
     try:
@@ -103,6 +103,7 @@ def compare(old_dir, new_dir, with_rectangles=False):
     for name in sorted(old_ids.keys() & new_ids.keys()):
         if any(old_ids[name][key] != new_ids[name][key] for key in ("page", "x", "y")):
             moved.append(name)
+    moved_anchors = [name for name in moved if all(old_ids[name][k] == new_ids[name][k] for k in ("w", "h"))]
     counts = []
     updates = []
     for page in range(max(old["pages"], new["pages"])):
@@ -113,7 +114,8 @@ def compare(old_dir, new_dir, with_rectangles=False):
             updates.extend(dict(page=page, x=x, y=y, w=x1-x, h=y1-y)
                            for x,y,x1,y1 in patches(mask))
     result = dict(pages=new["pages"], retained=len(old_ids.keys() & new_ids.keys()),
-                moved=len(moved), moved_ids=moved, changed_pixels=sum(counts),
+                moved=len(moved), moved_ids=moved, anchor_moves=len(moved_anchors),
+                resized_moves=len(moved) - len(moved_anchors), changed_pixels=sum(counts),
                 changed_pixels_per_page=counts)
     if with_rectangles:
         result.update(tile_size=16, copy_rectangles=updates,
@@ -139,6 +141,8 @@ def main():
     pack.add_argument("output", type=Path)
     pack.add_argument("--previous", type=Path, help="previous output folder")
     pack.add_argument("--page", type=page_size, help="default 256x256, or previous page size")
+    pack.add_argument("--move-budget", type=int, default=0, metavar="N",
+                      help="move at most N same-sized surviving sprites to save pages (default: 0)")
     diff = commands.add_parser("diff", help="compare actual PNG pixels and coordinates")
     diff.add_argument("old", type=Path)
     diff.add_argument("new", type=Path)
@@ -146,7 +150,7 @@ def main():
     args = parser.parse_args()
     if args.command == "pack":
         previous = load_manifest(args.previous) if args.previous else None
-        plan = bake(args.assets, args.output, args.page, previous)
+        plan = bake(args.assets, args.output, args.page, previous, args.move_budget)
         print(f"{len(plan['placements'])} sprites, {plan['pages']} pages -> {args.output}")
     else:
         print(json.dumps(compare(args.old, args.new, args.rectangles), ensure_ascii=False, indent=2))

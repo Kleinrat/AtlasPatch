@@ -7,7 +7,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 from make_demo import CASES, create_case
-from atlaspatch import bake, compare, read_page
+from atlaspatch import bake, compare, read_page, layout
 from pixels import changed_mask, patches
 
 
@@ -16,9 +16,14 @@ class RasterChecks(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for key, _, _, page in CASES:
                 base = Path(folder) / key
-                old, stable, full = create_case(base, key, page)
-                for mode, plan in (("stable", stable), ("rebuild", full)):
+                plans = create_case(base, key, page)
+                old = plans["old"]
+                for mode, plan in plans.items():
+                    if mode == "old":
+                        continue
                     stat = compare(base/"old", base/mode, True)
+                    if mode.startswith("budget"):
+                        self.assertLessEqual(stat["anchor_moves"], int(mode[-1]))
                     self.assertEqual(stat["drop_pages"], list(range(plan["pages"],old["pages"])))
                     for i in range(plan["pages"]):
                         original = read_page(base/"old",old,i)
@@ -32,7 +37,10 @@ class RasterChecks(unittest.TestCase):
                             with Image.open(base/"v2"/p["id"]) as source:
                                 self.assertEqual(source.convert("RGBA").tobytes(),target.crop((x,y,x+w,y+h)).tobytes())
                 if key == "holes":
-                    self.assertEqual((stable["pages"],full["pages"]),(2,1))
+                    self.assertEqual((plans["stable"]["pages"],plans["budget1"]["pages"],plans["rebuild"]["pages"]),(2,1,1))
+
+                if key == "double":
+                    self.assertEqual([plans[m]["pages"] for m in ("stable", "budget1", "budget2")], [2, 2, 1])
 
     def test_rgb_only_and_alpha_only_changes(self):
         a = Image.new("RGBA",(17,18))
@@ -52,6 +60,24 @@ class RasterChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bake(images,base/"out",(16,16))
             self.assertFalse((base/"out").exists())
+
+    def test_resize_relocation_is_reported_separately(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            for tag in ("v1", "v2"):
+                (base/tag).mkdir()
+                Image.new("RGBA", (2, 2), "blue").save(base/tag/"a.png")
+            Image.new("RGBA", (2, 2), "red").save(base/"v1"/"b.png")
+            Image.new("RGBA", (4, 2), "red").save(base/"v2"/"b.png")
+            first = bake(base/"v1", base/"old", (4, 2))
+            bake(base/"v2", base/"new", previous=first, move_budget=0)
+            metrics = compare(base/"old", base/"new")
+            self.assertEqual((metrics["moved"], metrics["anchor_moves"], metrics["resized_moves"]), (1, 0, 1))
+
+    def test_reject_invalid_budget(self):
+        for invalid in (-1, 0.5, "2", 2147483648):
+            with self.assertRaises(ValueError):
+                layout(8, 8, [], move_budget=invalid)
 
     def test_empty_update_retires_pages(self):
         with tempfile.TemporaryDirectory() as folder:
