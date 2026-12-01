@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AtlasPatch · 图集更新对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#172925;font:16px/1.6 "PingFang SC","Microsoft YaHei",sans-serif}main{width:min(1150px,92%);margin:0 auto;padding:34px 0 64px}header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #215848;padding-bottom:9px}.brand{font:700 22px/1.2 system-ui;letter-spacing:-1px}.version{font:13px ui-monospace,monospace}h1{font-size:clamp(30px,4.5vw,56px);letter-spacing:-.055em;line-height:1.12;margin:34px 0 22px}.tabs,.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}button,select{font:inherit;border-radius:5px;border:1px solid #92a89b;background:#fff;color:#163e32;padding:6px 13px;cursor:pointer}button[aria-pressed=true]{background:#1b5444;color:white;border-color:#1b5444}p{margin:15px 0}.controls{margin:20px 0;justify-content:space-between}.controls label{display:flex;align-items:center;gap:8px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{background:white;border:1px solid #ccd6cb;border-radius:8px;overflow:hidden}.card h2{font-size:17px;margin:0;padding:11px 15px}.pane{padding:16px;background:#152424;position:relative;aspect-ratio:1/1;display:grid;place-items:center}.pane img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}.empty{color:white;position:absolute;padding:3px 8px;background:#263b37;font-size:13px}.caption{padding:10px 15px;font-size:14px;font-variant-numeric:tabular-nums}table{border-collapse:collapse;width:100%;background:white;margin-top:22px;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #d5dcd3;padding:8px 14px}th:first-child,td:first-child{text-align:left}th{color:#34584e}small{display:block;margin-top:13px;color:#4d615a}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ec8f30}@media(max-width:680px){main{padding-top:18px}.grid{gap:6px}.pane{padding:4px}.card h2,.caption{padding:6px;font-size:12px}.empty{font-size:10px}.caption{min-height:44px}th,td{padding:6px;font-size:13px}}
+</style>
+<main><header><strong class="brand">AtlasPatch</strong><span class="version">v0.1.0</span></header>
+<h1>图集更新对照</h1><nav class="tabs" aria-label="素材场景"></nav><p id="description"><!--INITIAL_DESC--></p>
+<div class="controls"><label>图集页<select id="page"></select></label><label><input type="checkbox" id="diff">标红与旧版不同的像素</label></div>
+<div class="grid" id="cards"><!--INITIAL_CARDS--></div><table><thead><tr><th>本次更新</th><th>增量更新</th><th>全量重排</th></tr></thead><tbody id="metrics"><!--INITIAL_METRICS--></tbody></table>
+<small>搬动按相同素材 ID 的页码或左上角坐标变化计数。像素逐页比较 RGBA，缺失页按全透明计算。</small></main>
+<script>
+const cases=/*CASE_DATA*/null;
+let active=0;
+const page=document.querySelector('#page'),diff=document.querySelector('#diff');
+const kinds=[['old','旧版布局'],['stable','增量更新'],['rebuild','全量重排']];
+function selectCase(index){
+  active=index;const c=cases[index];
+  document.querySelectorAll('.tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',String(index===i)));
+  document.querySelector('#description').textContent=c.desc;
+  page.replaceChildren(...c.slides.map((_,i)=>new Option(String(i+1),String(i))));
+  redraw();
+}
+function redraw(){
+  const c=cases[active],slide=c.slides[Number(page.value)];
+  document.querySelector('#cards').innerHTML=kinds.map(([key,title])=>{
+    const tile=slide[key]; const img=(diff.checked&&key!=='old')?tile.diff:tile.art;
+    return '<section class="card"><h2>'+title+'</h2><div class="pane"><img alt="'+title+'第'+(Number(page.value)+1)+'页" src="'+img+'">'+(tile.exists?'':'<span class="empty">此版本无此页</span>')+'</div><div class="caption">'+c.size+' × '+c.size+' px · 共 '+(key==='old'?c.oldpages:c.stats[key].pages)+' 页</div></section>';
+  }).join('');
+  document.querySelector('#metrics').innerHTML=[['同 ID 素材数','retained'],['搬动的旧素材','moved'],['变化像素','changed_pixels'],['总页数','pages']].map(([label,k])=>'<tr><td>'+label+'</td><td>'+c.stats.stable[k].toLocaleString()+'</td><td>'+c.stats.rebuild[k].toLocaleString()+'</td></tr>').join('');
+}
+cases.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c.name;b.onclick=()=>selectCase(i);document.querySelector('.tabs').append(b)});
+page.onchange=redraw;diff.onchange=redraw;selectCase(0);
+</script></html>

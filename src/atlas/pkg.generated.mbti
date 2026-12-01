@@ -1,0 +1,47 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Kleinrat/atlaspatch/src/atlas"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn pack(Int32, Int32, Array[Sprite], Layout?) -> Result[Layout, String]
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct Layout {
+  width : Int32
+  height : Int32
+  pages : Int32
+  placements : Array[Placement]
+}
+pub fn Layout::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Layout::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct Placement {
+  id : String
+  page : Int32
+  x : Int32
+  y : Int32
+  w : Int32
+  h : Int32
+}
+pub fn Placement::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Placement::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct Sprite {
+  id : String
+  w : Int32
+  h : Int32
+}
+pub fn Sprite::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn Sprite::to_json(Self) -> @json.Json
+
+// Type aliases
+
+// Traits

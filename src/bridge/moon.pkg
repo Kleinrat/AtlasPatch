@@ -1,0 +1,8 @@
+import {
+  "Kleinrat/atlaspatch/src/atlas",
+  "moonbitlang/core/json",
+}
+
+options(
+  link: { "js": { "exports": [ "layout_json" ], "format": "esm" } },
+)
