@@ -14,15 +14,21 @@ class Element {
   querySelectorAll(tag){return this.children.filter(el=>el.tag===tag);}
   replaceChildren(...els){this.children=els;if(els[0]?.tag==="option")this.value=els[0].value;}
   getContext(){return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},strokeRect(){}};}
+  scrollIntoView(){}
+  focus(){this.focused=true;}
   remove(){}
   click(){return this.onclick?.();}
 }
-test("built offline UI: seven scenes, policies, patch replay, imports, errors, exports",async()=>{
+async function openStudio(search=""){
   const html=await fs.readFile(path.join(root,"AtlasPatch-Studio.html"),"utf8");
   const scripts=[...html.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.equal(scripts.length,3);
   const elements=new Map([...html.matchAll(/<(\w+)\b[^>]*\bid="([^"]+)"/g)].map(m=>[m[2],new Element(m[1])]));
   const get=id=>{assert.ok(elements.has(id),"missing "+id);return elements.get(id);};
+  for(const side of ["before","after"]){
+    get(side+"Frame").parentElement={clientWidth:80,clientHeight:64};
+    get(side).clientWidth=160;get(side).clientHeight=128;
+  }
   get("policy").value="auto";get("zoom").value="fit";
   const blobs=new Map(),downloads=new Map();
   const document={getElementById:get,createElement(tag){
@@ -30,12 +36,16 @@ test("built offline UI: seven scenes, policies, patch replay, imports, errors, e
   },body:new Element("body")};
   const fakeURL={createObjectURL(blob){const id="blob:"+blobs.size;blobs.set(id,blob);return id;},revokeObjectURL(){}};
   const context=vm.createContext({document,console,TextEncoder,TextDecoder,crypto,Promise,Uint8Array,Uint8ClampedArray,
-    Uint16Array,Uint32Array,ArrayBuffer,DataView,Blob,URL:fakeURL,atob,btoa,setImmediate,
+    Uint16Array,Uint32Array,ArrayBuffer,DataView,Blob,URL:fakeURL,URLSearchParams,location:{search},atob,btoa,setImmediate,
     setTimeout:(f,delay,...args)=>{if(delay!==15000)return setTimeout(f,delay,...args);},clearTimeout,
     Option:class extends Element{constructor(label,value){super("option");this.textContent=label;this.value=value;}}});
   vm.runInContext("globalThis.window=globalThis;globalThis.self=globalThis",context);
   for(const lib of scripts.slice(0,2))vm.runInContext(lib,context);
   await vm.runInContext("(async()=>{"+scripts[2].replace(/^export (?=function|const)/gm,"")+"})()",context,{importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
+  return {get,downloads,context};
+}
+test("built offline UI: seven scenes, policies, patch replay, imports, errors, exports",async()=>{
+  const {get,downloads,context}=await openStudio();
   assert.equal(get("packer").hidden,false);
   assert.equal(get("nChanged").textContent,"420");
   assert.equal(get("scenarios").children.length,7);
@@ -100,4 +110,65 @@ test("built offline UI: seven scenes, policies, patch replay, imports, errors, e
   assert.equal(get("sourceTag").textContent,"MoonBit 引擎");
   assert.equal(get("sprite").children.length,2);
   await get("verify").click();assert.match(get("message").textContent,/校验通过/);
+});
+
+test("finds a sprite and locates its exact old and new bounds across pages",async()=>{
+  const {get}=await openStudio();
+  const search=query=>{get("itemSearch").value=query;get("itemSearch").oninput();};
+  const itemButton=()=>get("items").children[0].children[0].children[0];
+  const choose=key=>get("scenarios").children.find(button=>button.dataset.key===key).click();
+  await choose("merge");search(" ITEMS/GEM-21 ");
+  assert.equal(get("matchCount").textContent,"1 项");
+  const moved=itemButton();moved.click();
+  assert.equal(moved["aria-pressed"],"true");
+  assert.match(get("focusName").textContent,/items\/gem-21\.png$/);
+  assert.equal(get("oldLocation").textContent,"旧版 · 第 2 页 (1, 1) · 24×24");
+  assert.equal(get("newLocation").textContent,"新版 · 第 1 页 (53, 1) · 24×24");
+  assert.equal(get("page").value,"0");assert.equal(get("beforeMark").hidden,true);
+  assert.equal(get("afterMark").hidden,false);assert.equal(get("afterMark").style.left,"33.125%");
+  assert.equal(get("afterFrame").parentElement.scrollLeft,25);
+  get("oldLocation").click();
+  assert.equal(get("page").value,"1");assert.equal(get("afterMark").hidden,true);
+  assert.equal(get("beforeMark").hidden,false);assert.equal(get("beforeMark").style.left,"0.625%");
+  assert.match(get("newTitle").textContent,/无此页/);
+  get("zoom").value="4";get("zoom").onchange();assert.equal(get("beforeFrame").style.width,"640px");
+  get("policy").value="16";await get("policy").onchange();
+  assert.equal(get("page").value,"1");assert.equal(itemButton()["aria-pressed"],"true");
+  get("newLocation").click();assert.equal(get("afterMark").hidden,false);
+  search("gem-01");assert.equal(get("matchCount").textContent,"0 项");
+  assert.match(get("items").children[0].children[0].textContent,/没有匹配/);
+  get("showAll").checked=true;get("showAll").onchange();itemButton().click();
+  assert.equal(get("beforeMark").hidden,false);assert.equal(get("afterMark").hidden,false);
+  search("potion-03");itemButton().click();
+  assert.equal(get("newLocation").disabled,true);assert.match(get("newLocation").textContent,/无此素材/);
+  assert.equal(get("beforeMark").hidden,false);assert.equal(get("afterMark").hidden,true);
+  await choose("grow");assert.equal(get("itemSearch").value,"");assert.equal(get("focusPanel").hidden,true);
+  search("token-27");itemButton().click();
+  assert.equal(get("oldLocation").disabled,true);assert.equal(get("newLocation").disabled,false);
+  assert.equal(get("page").value,"1");assert.equal(get("beforeMark").hidden,true);
+  assert.equal(get("afterMark").hidden,false);
+  search("shield-06");itemButton().click();
+  assert.equal(get("beforeMark").style.width,"10%");assert.equal(get("afterMark").style.width,"15%");
+  get("page").value="1";get("page").onchange();
+  assert.equal(get("beforeMark").hidden,true);assert.equal(get("afterMark").hidden,true);
+  get("clearFocus").click();assert.equal(get("focusPanel").hidden,true);
+  assert.equal(itemButton()["aria-pressed"],"false");assert.equal(itemButton().focused,true);
+});
+
+test("shared links open local scenarios and focus exact IDs only on first load",async()=>{
+  const {get}=await openStudio("?scene=merge&sprite=items%2Fgem-21.png");
+  assert.equal(get("focusPanel").hidden,false);assert.equal(get("itemSearch").value,"items/gem-21.png");
+  assert.equal(get("oldLocation").textContent,"旧版 · 第 2 页 (1, 1) · 24×24");
+  assert.equal(get("newLocation").textContent,"新版 · 第 1 页 (53, 1) · 24×24");
+  assert.equal(get("afterMark").hidden,false);assert.equal(get("beforeMark").hidden,true);
+  assert.equal(get("items").children[0].children[0].children[0]["aria-pressed"],"true");
+  await get("scenarios").children.find(button=>button.dataset.key==="merge").click();
+  assert.equal(get("focusPanel").hidden,true);assert.equal(get("itemSearch").value,"");
+  const retained=(await openStudio("?scene=same&sprite=items%2Fgem-01.png")).get;
+  assert.equal(retained("showAll").checked,true);assert.equal(retained("beforeMark").hidden,false);
+  const missing=(await openStudio("?scene=merge&sprite=gem-21")).get;
+  assert.equal(missing("focusPanel").hidden,true);assert.equal(missing("itemSearch").value,"");
+  assert.match(missing("sceneNote").textContent,/第二页/);
+  const unknown=(await openStudio("?scene=missing&sprite=items%2Fblade-02.png")).get;
+  assert.equal(unknown("focusPanel").hidden,true);assert.equal(unknown("nChanged").textContent,"420");
 });

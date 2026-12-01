@@ -1,6 +1,7 @@
 """End-to-end transfer across the published Studio format and the Python CLI."""
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -13,28 +14,93 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "cli"))
 from atlas_io import load_manifest
-from delta import apply_patch, canonical_layout, create_patch
+from delta import apply_patch, canonical_layout, create_patch, deliver
 
 
 class TransferTests(unittest.TestCase):
+    def assert_same_atlas(self, expected, actual):
+        plan = load_manifest(expected)
+        self.assertEqual(canonical_layout(load_manifest(actual)), canonical_layout(plan))
+        for page in range(plan["pages"]):
+            name = f"page-{page}.png"
+            with Image.open(expected / name) as a, Image.open(actual / name) as b:
+                self.assertEqual(a.convert("RGBA").tobytes(), b.convert("RGBA").tobytes())
+
+    def assert_delivery(self, report, output, target, patch):
+        self.assertEqual(report["patch_bytes"], patch.stat().st_size)
+        if report["mode"] == "skip":
+            self.assertEqual(report["base"], report["target"])
+            self.assertEqual(report["bytes"], 0)
+            self.assertIsNone(report["artifact"])
+            self.assertFalse(output.exists())
+            return
+        self.assertNotEqual(report["base"], report["target"])
+        self.assertEqual(report["bytes"], min(report["full_bytes"], report["patch_bytes"]))
+        artifact = output / report["artifact"]
+        self.assertEqual(list(output.iterdir()), [artifact])
+        self.assertEqual(artifact.stat().st_size, report["bytes"])
+        if report["mode"] == "patch":
+            self.assertEqual(artifact.name, "update.atpatch")
+            self.assertEqual(artifact.read_bytes(), patch.read_bytes())
+        else:
+            self.assertEqual(artifact.name, "atlas.zip")
+            with ZipFile(artifact) as full, TemporaryDirectory() as unpacked:
+                names = ["atlas.json", *(f"page-{i}.png" for i in range(load_manifest(target)["pages"]))]
+                self.assertEqual(full.namelist(), names)
+                full.extractall(unpacked)
+                self.assert_same_atlas(target, Path(unpacked))
+
     def test_studio_and_python_bidirectional(self):
         with TemporaryDirectory() as tmp:
             node = os.environ.get("ATLASPATCH_NODE", "node")
             helper = [node, str(ROOT / "tests/interop.mjs")]
             subprocess.run([*helper, "create", tmp], check=True)
+            modes = set()
             for case in sorted(Path(tmp).iterdir()):
                 with self.subTest(case=case.name):
                     old, new = case / "before", case / "after"
                     pyfile, restored = case / "python.atpatch", case / "restored"
-                    first = create_patch(old, new, pyfile)
+                    patch = create_patch(old, new, pyfile, tile="auto")
                     apply_patch(old, case / "studio.atpatch", restored)
-                    self.assertEqual(canonical_layout(load_manifest(new)), canonical_layout(load_manifest(restored)))
-                    for page in range(load_manifest(new)["pages"]):
-                        with Image.open(new / f"page-{page}.png") as a, Image.open(restored / f"page-{page}.png") as b:
-                            self.assertEqual(a.convert("RGBA").tobytes(), b.convert("RGBA").tobytes())
+                    self.assert_same_atlas(new, restored)
                     with ZipFile(case / "studio.atpatch") as z:
-                        self.assertEqual(first["target"], json.loads(z.read("patch.json"))["target"])
+                        self.assertEqual(patch["target"], json.loads(z.read("patch.json"))["target"])
+
+                    output = case / "delivery"
+                    report = deliver(old, new, output)
+                    modes.add(report["mode"])
+                    self.assertEqual((report["base"], report["target"]), (patch["base"], patch["target"]))
+                    self.assert_delivery(report, output, new, pyfile)
+                    if case.name == "grow":
+                        for tile in (8, 16, 32, "full"):
+                            candidate = create_patch(old, new, case / f"fixed-{tile}.atpatch", tile)
+                            self.assertLessEqual(patch["bytes"], candidate["bytes"])
+            self.assertEqual(modes, {"patch", "full", "skip"})
             subprocess.run([*helper, "verify", tmp], check=True)
+
+    def test_delivery_cli_metadata_only_change_and_existing_output(self):
+        old = ROOT / "studio/examples/before"
+        cli = [sys.executable, str(ROOT / "cli/atlaspatch.py")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            new, output = root / "renamed", root / "output"
+            shutil.copytree(old, new)
+            doc = json.loads((new / "atlas.json").read_text())
+            doc["layout"]["placements"][0]["id"] = "renamed.png"
+            (new / "atlas.json").write_text(json.dumps(doc))
+            command = [*cli, "deliver", old, new]
+            preview = json.loads(subprocess.check_output(command))
+            exported = json.loads(subprocess.check_output([*command, "--output", output]))
+            self.assertEqual(preview, exported)
+            self.assertEqual(preview["mode"], "patch")
+            patch = output / "update.atpatch"
+            with ZipFile(patch) as archive:
+                self.assertEqual(json.loads(archive.read("patch.json"))["pages"], [])
+            self.assertEqual(apply_patch(old, patch, root / "applied")["target"], preview["target"])
+            repeat = subprocess.run([*command, "--output", output], capture_output=True, text=True)
+            self.assertNotEqual(repeat.returncode, 0)
+            self.assertIn("already exists", repeat.stderr)
+            self.assertEqual(list(output.iterdir()), [patch])
 
     def test_cli_wrong_base_corruption_and_existing_outputs(self):
         old, new = (ROOT / "studio/examples" / name for name in ("before", "after"))
@@ -42,7 +108,7 @@ class TransferTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             patch, bad, out = root / "new.atpatch", root / "damaged.atpatch", root / "restored"
-            for tile in (8, 16, 32):
+            for tile in (8, 16, 32, "full", "auto"):
                 item = root / f"tile-{tile}.atpatch"
                 subprocess.run([*cli,"patch",old,new,item,"--tile",str(tile)],check=True,capture_output=True)
                 apply_patch(old,item,root / f"tile-{tile}")

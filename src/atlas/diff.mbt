@@ -90,11 +90,41 @@ pub(all) struct LayoutDiff {
 pub extend LayoutDiff with @json.ToJson::{to_json}
 
 ///|
-/// Compare geometry independently of file paths, image bytes and renderer.
-pub fn diff_layout(
+/// One changed sprite in ID order. A missing side denotes addition or removal.
+/// Both flags describe a surviving sprite and may be true together.
+pub struct PlacementChange {
+  id : String
+  before : Placement?
+  after : Placement?
+  moved : Bool
+  resized : Bool
+}
+
+///|
+/// Encode each present side as a placement object and each absent side as null.
+pub impl @json.ToJson for PlacementChange with fn to_json(self) {
+  fn side(p : Placement?) -> Json {
+    match p {
+      Some(value) => @json.to_json(value)
+      None => @json.null
+    }
+  }
+  {
+    "id": self.id,
+    "before": side(self.before),
+    "after": side(self.after),
+    "moved": self.moved,
+    "resized": self.resized,
+  }
+}
+
+///|
+/// Compare layout geometry by stable ID. Each changed ID occurs once in the
+/// result, sorted lexically. Pixel edits with unchanged geometry are omitted.
+pub fn diff_placements(
   before : Layout,
   after : Layout,
-) -> Result[LayoutDiff, String] {
+) -> Result[Array[PlacementChange], String] {
   if before.width != after.width || before.height != after.height {
     return Err("comparison requires matching page sizes")
   }
@@ -107,26 +137,73 @@ pub fn diff_layout(
   for p in before.placements {
     unmatched[p.id] = p
   }
-  let added = []
-  let moved = []
-  let resized = []
+  let changes : Array[PlacementChange] = []
   for p in after.placements {
     match unmatched.get(p.id) {
-      None => added.push(p.id)
+      None =>
+        changes.push({
+          id: p.id,
+          before: None,
+          after: Some(p),
+          moved: false,
+          resized: false,
+        })
       Some(old) => {
         unmatched.remove(p.id)
-        if p.page != old.page || p.x != old.x || p.y != old.y {
-          moved.push(p.id)
-        }
-        if p.w != old.w || p.h != old.h {
-          resized.push(p.id)
+        let moved = old.page != p.page || old.x != p.x || old.y != p.y
+        let resized = old.w != p.w || old.h != p.h
+        if moved || resized {
+          changes.push({
+            id: p.id,
+            before: Some(old),
+            after: Some(p),
+            moved,
+            resized,
+          })
         }
       }
     }
   }
-  let removed = unmatched.keys().collect()
-  for ids in [added, removed, moved, resized] {
-    ids.sort_by((a, b) => a.lexical_compare(b))
+  for id, old in unmatched {
+    changes.push({
+      id,
+      before: Some(old),
+      after: None,
+      moved: false,
+      resized: false,
+    })
+  }
+  changes.sort_by((a, b) => a.id.lexical_compare(b.id))
+  Ok(changes)
+}
+
+///|
+/// Compare geometry independently of file paths, image bytes and renderer.
+pub fn diff_layout(
+  before : Layout,
+  after : Layout,
+) -> Result[LayoutDiff, String] {
+  let changes = match diff_placements(before, after) {
+    Err(message) => return Err(message)
+    Ok(items) => items
+  }
+  let added = []
+  let removed = []
+  let moved = []
+  let resized = []
+  for change in changes {
+    if change.before is None {
+      added.push(change.id)
+    } else if change.after is None {
+      removed.push(change.id)
+    } else {
+      if change.moved {
+        moved.push(change.id)
+      }
+      if change.resized {
+        resized.push(change.id)
+      }
+    }
   }
   Ok({
     retained: after.placements.length() - added.length(),

@@ -201,3 +201,89 @@ test "a deletion-only update cannot retire more anchors than the budget" {
     diff_layout(stable, enough).unwrap().moved == ["x", "y", "z"],
   )
 }
+
+///|
+test "detailed diff records are ordered and preserve both sides" {
+  let cell : Placement = { id: "still", page: 0, x: 0, y: 0, w: 2, h: 2, }
+  let a = { ..cell, id: "move", x: 2, }
+  let b = { ..cell, id: "resize", x: 4, }
+  let c = { ..cell, id: "both", x: 6, }
+  let gone = { ..cell, id: "gone", x: 8, }
+  let new = { ..cell, id: "added", x: 10, }
+  let before : Layout = {
+    width: 16,
+    height: 8,
+    pages: 1,
+    placements: [c, cell, b, gone, a],
+  }
+  let after : Layout = {
+    ..before,
+    pages: 2,
+    placements: [
+      new,
+      { ..c, page: 1, w: 3, },
+      { ..a, page: 1, },
+      cell,
+      { ..b, h: 3, },
+    ],
+  }
+  let changes = diff_placements(before, after).unwrap()
+  assert_true(
+    changes.map(item => item.id) == ["added", "both", "gone", "move", "resize"],
+  )
+  assert_true(
+    changes[0].before is None && changes[0].after is Some({ x: 10, .. }),
+  )
+  assert_true(!changes[0].moved && !changes[0].resized)
+  assert_true(
+    changes[1].before is Some({ page: 0, w: 2, .. }) &&
+    changes[1].after is Some({ page: 1, w: 3, .. }),
+  )
+  assert_true(changes[1].moved && changes[1].resized)
+  assert_true(
+    changes[2].before is Some({ id: "gone", .. }) && changes[2].after is None,
+  )
+  assert_true(!changes[2].moved && !changes[2].resized)
+  assert_true(changes[3].moved && !changes[3].resized)
+  assert_true(!changes[4].moved && changes[4].resized)
+  assert_true(diff_placements(before, before).unwrap().is_empty())
+  let old_summary = diff_layout(before, after).unwrap()
+  assert_true(
+    old_summary.retained == 4 && old_summary.moved == ["both", "move"],
+  )
+  assert_true(
+    old_summary.resized == ["both", "resize"] &&
+    old_summary.added == ["added"] &&
+    old_summary.removed == ["gone"],
+  )
+  let added = @json.to_json(changes[0])
+  let removed = @json.to_json(changes[2])
+  assert_true(
+    added is Object(fields) &&
+    fields.get("before") is Some(Null) &&
+    fields.get("after") is Some(Object(_)),
+  )
+  assert_true(
+    removed is Object(fields) &&
+    fields.get("after") is Some(Null) &&
+    fields.get("before") is Some(Object(_)),
+  )
+}
+
+///|
+test "detailed and summary diff reject the same invalid layouts" {
+  let p : Placement = { id: "x", page: 0, x: 0, y: 0, w: 4, h: 4, }
+  let good : Layout = { width: 16, height: 8, pages: 1, placements: [p], }
+  let overlap = { ..good, placements: [p, { ..p, id: "collision", x: 2, }], }
+  for
+    (a, b) in [
+      (good, overlap),
+      (overlap, good),
+      (good, { ..good, height: 12, }),
+    ] {
+    guard diff_layout(a, b) is Err(summary) else {
+      fail("expected invalid summary input")
+    }
+    assert_true(diff_placements(a, b) is Err(detail) && summary == detail)
+  }
+}

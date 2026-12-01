@@ -1,7 +1,12 @@
 // Independent pixel occupancy oracle for small puzzles. A fixed seed makes
 // failures replayable without depending on the implementation's free list.
 import assert from "node:assert/strict";
-import {layout_json} from "../cli/engine.mjs";
+import {execFileSync, spawnSync} from "node:child_process";
+import {mkdtempSync, writeFileSync, rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {layout_json, diff_json, changes_json} from "../cli/engine.mjs";
 
 let state=731;
 function random(limit) {
@@ -29,6 +34,20 @@ function verify(plan,sprites) {
     }
   }
 }
+
+function expectedChanges(before, after) {
+  const old = new Map(before.placements.map(p => [p.id, p]));
+  const next = new Map(after.placements.map(p => [p.id, p]));
+  const ids = [...new Set([...old.keys(), ...next.keys()])].sort();
+  const changes = [];
+  for (const id of ids) {
+    const a = old.get(id) ?? null, b = next.get(id) ?? null;
+    const moved = Boolean(a && b && (a.page !== b.page || a.x !== b.x || a.y !== b.y));
+    const resized = Boolean(a && b && (a.w !== b.w || a.h !== b.h));
+    if (!a || !b || moved || resized) changes.push({id, before:a, after:b, moved, resized});
+  }
+  return changes;
+}
 for(let trial=0;trial<200;trial++) {
   const nextSprite=id=>({id,w:1+random(12),h:1+random(12)});
   const first=Array.from({length:1+random(28)},(_,i)=>nextSprite(String(i)));
@@ -44,6 +63,7 @@ for(let trial=0;trial<200;trial++) {
   for(const budget of [0,1,2,6,64]) {
     const plan=pack(next,old,budget);
     verify(plan,next);
+    assert.deepEqual(JSON.parse(changes_json(JSON.stringify({before:old, after:plan}))), expectedChanges(old, plan));
     const count=plan.placements.filter(p=>{
       const o=old.placements.find(o=>o.id===p.id);
       return o && o.w===p.w && o.h===p.h && (o.x!==p.x || o.y!==p.y || o.page!==p.page);
@@ -63,7 +83,6 @@ console.log("200 seeded transitions × 5 budgets passed: occupancy, move budgets
 
 // Exercise external layouts independently of pack(), including invalid inputs
 // with enough sprites per page to use the sweep-line overlap check.
-const {diff_json} = await import("../cli/engine.mjs");
 const grid = Array.from({length:64},(_,i)=>({
   id:String(i),page:0,x:(i%8)*4,y:Math.floor(i/8)*4,w:4,h:4,
 }));
@@ -86,3 +105,24 @@ for (const bad of [{...req,width:2.5},{...req,sprites:[{id:"x",w:1.2,h:1}]},
 }
 assert.ok(JSON.parse(diff_json(JSON.stringify({before:empty,after:{...empty,pages:0.5}}))).error);
 console.log("400 external layout checks matched the independent overlap oracle; fractional inputs rejected");
+
+// A renderer can compare just the two manifests even when no PNGs are present.
+const cli = fileURLToPath(new URL("../cli/layout.mjs", import.meta.url));
+const folder = mkdtempSync(join(tmpdir(), "atlaspatch-manifests-"));
+try {
+  const before = {...empty, pages:1, placements:[{id:"图标.png", page:0, x:0, y:0, w:2, h:3}]};
+  const after = {...before, pages:2, placements:[{...before.placements[0], page:1, x:2, w:4}]};
+  const files = [join(folder,"old.json"), join(folder,"new.json")];
+  for (const [i,layout] of [before,after].entries()) {
+    writeFileSync(files[i],JSON.stringify({format:"atlaspatch/1",layout}));
+  }
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,"changes",...files])), expectedChanges(before,after));
+  assert.deepEqual(JSON.parse(execFileSync(process.execPath,[cli,"diff",...files])).resized, ["图标.png"]);
+  writeFileSync(files[1],JSON.stringify({format:"atlaspatch/1",layout:{...after,pages:1.5}}));
+  const invalid = spawnSync(process.execPath,[cli,"changes",...files],{encoding:"utf8"});
+  assert.equal(invalid.status,2);
+  assert.match(invalid.stderr,/geometry/);
+} finally {
+  rmSync(folder,{recursive:true,force:true});
+}
+console.log("Placement changes matched all 1,000 packed transitions; standalone manifest CLI passed");

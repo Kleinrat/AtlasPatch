@@ -9,7 +9,7 @@ import sys
 from PIL import Image
 from pixels import changed_mask, patches
 from atlas_io import layout, diff_layout, load_manifest, read_page, write_manifest, new_directory
-from delta import create_patch, apply_patch
+from delta import create_patch, apply_patch, deliver
 
 def get_assets(folder):
     if not folder.is_dir():
@@ -110,7 +110,13 @@ def main():
     patch.add_argument("old", type=Path)
     patch.add_argument("new", type=Path)
     patch.add_argument("output", type=Path)
-    patch.add_argument("--tile", type=int, choices=(8, 16, 32), default=16)
+    patch.add_argument("--tile", choices=("8", "16", "32", "full", "auto"), default="16",
+                       help="grid size, entire changed page, or smallest encoded candidate per page")
+    delivery = commands.add_parser("deliver", help="measure an adaptive patch and full ZIP; select the smaller transfer")
+    delivery.add_argument("old", type=Path)
+    delivery.add_argument("new", type=Path)
+    delivery.add_argument("--output", type=Path, metavar="NEW_DIR",
+                          help="save the selected archive in a new directory; identical versions produce no files")
     apply = commands.add_parser("apply", help="replay an archive against its exact base into a new folder")
     apply.add_argument("old", type=Path)
     apply.add_argument("patch", type=Path)
@@ -121,7 +127,10 @@ def main():
         plan = bake(args.assets, args.output, args.page, previous, args.move_budget)
         print(f"{len(plan['placements'])} sprites, {plan['pages']} pages -> {args.output}")
     elif args.command == "patch":
-        print(json.dumps(create_patch(args.old, args.new, args.output, args.tile), ensure_ascii=False))
+        tile = int(args.tile) if args.tile.isdigit() else args.tile
+        print(json.dumps(create_patch(args.old, args.new, args.output, tile), ensure_ascii=False))
+    elif args.command == "deliver":
+        print(json.dumps(deliver(args.old, args.new, args.output), ensure_ascii=False))
     elif args.command == "apply":
         print(json.dumps(apply_patch(args.old, args.patch, args.output), ensure_ascii=False))
     else:

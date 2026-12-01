@@ -1,14 +1,17 @@
 """Read and write AtlasPatch Studio v1 delta archives, one page at a time."""
+from contextlib import ExitStack
 import hashlib
 from io import BytesIO
 import json
 import os
 from pathlib import Path
 import re
-from tempfile import TemporaryDirectory
+import shutil
+from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from zipfile import BadZipFile, ZipFile, ZipInfo
 
 from PIL import Image
+from atlas_io import FORMAT as ATLAS_FORMAT
 from atlas_io import decode_json, diff_layout, load_manifest, new_directory, read_page, write_manifest
 from pixels import changed_mask, patches
 
@@ -40,42 +43,134 @@ def write_entry(archive, name, data):
     archive.writestr(ZipInfo(name, date_time=(2000, 1, 1, 12, 0, 0)), data)
 
 
+TILES = (8, 16, 32)
+
+
+def png_bytes(image):
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    return stream.getvalue()
+
+
+def write_rectangles(archive, page, after, boxes, whole_png):
+    rects = []
+    whole = (0, 0, *after.size)
+    for index, box in enumerate(boxes):
+        x, y, right, bottom = box
+        name = f"p{page}-{index}.png"
+        if box == whole:
+            data = whole_png if whole_png is not None else png_bytes(after)
+        else:
+            data = png_bytes(after.crop(box))
+        write_entry(archive, name, data)
+        rects.append(dict(x=x, y=y, w=right-x, h=bottom-y, file=name))
+    return dict(page=page, rects=rects)
+
+
+def select_page(archive, page, before, after, policy, whole_png):
+    mask = changed_mask(before, after)
+    bounds = mask.getbbox()
+    if bounds is None:
+        return None
+    whole = [(0, 0, *after.size)]
+    if policy != "auto":
+        boxes = whole if policy == "full" else patches(mask, policy, bounds=bounds)
+        return write_rectangles(archive, page, after, boxes, whole_png)
+
+    # Each candidate contains the same single metadata member. Its differing
+    # byte length is exactly this page's compact JSON record. ZIP STORE also
+    # accounts for local headers, directory entries, names and PNG payloads.
+    seen = set()
+    best_size = None
+    with ExitStack() as candidates:
+        for choice in (*TILES, "full"):
+            boxes = tuple(whole if choice == "full" else patches(mask, choice, bounds=bounds))
+            if boxes in seen:
+                continue
+            seen.add(boxes)
+            stream = candidates.enter_context(SpooledTemporaryFile(max_size=1024*1024))
+            with ZipFile(stream, "w") as candidate:
+                record = write_rectangles(candidate, page, after, boxes, whole_png)
+                write_entry(candidate, "page.json", compact_json(record))
+            size = stream.tell()
+            if best_size is None or size < best_size:
+                if best_size is not None:
+                    best_stream.close()
+                best_size, best_stream, best_record = size, stream, record
+            else:
+                stream.close()
+        with ZipFile(best_stream) as selected:
+            for rect in best_record["rects"]:
+                name = rect["file"]
+                write_entry(archive, name, selected.read(name))
+        return best_record
+
+
+def build_archives(old_dir, new_dir, patch_path, policy, full_path=None):
+    if policy not in (*TILES, "full", "auto"):
+        raise ValueError("tile must be 8, 16, 32, full or auto")
+    old, new = load_manifest(old_dir), load_manifest(new_dir)
+    diff_layout(old, new)
+    target_layout = canonical_layout(new)
+    old_hashes, new_hashes, pages = [], [], []
+    with ExitStack() as files:
+        archive = files.enter_context(ZipFile(patch_path, "w"))
+        full = files.enter_context(ZipFile(full_path, "w")) if full_path is not None else None
+        if full is not None:
+            write_entry(full, "atlas.json", compact_json(dict(format=ATLAS_FORMAT, layout=target_layout)))
+        for page in range(max(old["pages"], new["pages"])):
+            before = read_page(old_dir, old, page)
+            if page < old["pages"]:
+                old_hashes.append(digest(before.tobytes()))
+            if page >= new["pages"]:
+                continue
+            after = read_page(new_dir, new, page)
+            new_hashes.append(digest(after.tobytes()))
+            whole_png = None
+            if full is not None:
+                whole_png = png_bytes(after)
+                write_entry(full, f"page-{page}.png", whole_png)
+            record = select_page(archive, page, before, after, policy, whole_png)
+            if record:
+                pages.append(record)
+        meta = dict(format=FORMAT, base=identity(old, old_hashes), target=identity(new, new_hashes),
+                    layout=target_layout, pages=pages)
+        write_entry(archive, "patch.json", compact_json(meta))
+    return dict(bytes=patch_path.stat().st_size, rectangles=sum(len(p["rects"]) for p in pages),
+                base=meta["base"], target=meta["target"])
+
+
 def create_patch(old_dir, new_dir, dest, tile=16):
-    if tile not in (8, 16, 32):
-        raise ValueError("tile must be 8, 16 or 32")
     if os.path.lexists(dest):
         raise ValueError(f"output already exists: {dest}")
-    old, new = load_manifest(old_dir), load_manifest(new_dir)
-    diff_layout(old, new)  # Reject invalid layouts before using their geometry.
     dest.parent.mkdir(parents=True, exist_ok=True)
-    old_hashes, new_hashes, pages = [], [], []
     with TemporaryDirectory(dir=dest.parent, prefix=".atlaspatch-") as tmp:
         artifact = Path(tmp) / "update.atpatch"
-        with ZipFile(artifact, "w") as archive:
-            for page in range(max(old["pages"], new["pages"])):
-                before = read_page(old_dir, old, page)
-                if page < old["pages"]:
-                    old_hashes.append(digest(before.tobytes()))
-                if page >= new["pages"]:
-                    continue
-                after = read_page(new_dir, new, page)
-                new_hashes.append(digest(after.tobytes()))
-                rects = []
-                for index, box in enumerate(patches(changed_mask(before, after), tile)):
-                    x, y, right, bottom = box
-                    name = f"p{page}-{index}.png"
-                    payload = BytesIO()
-                    after.crop(box).save(payload, format="PNG")
-                    write_entry(archive, name, payload.getvalue())
-                    rects.append(dict(x=x, y=y, w=right-x, h=bottom-y, file=name))
-                if rects:
-                    pages.append(dict(page=page, rects=rects))
-            meta = dict(format=FORMAT, base=identity(old, old_hashes), target=identity(new, new_hashes),
-                        layout=canonical_layout(new), pages=pages)
-            write_entry(archive, "patch.json", compact_json(meta))
-        os.link(artifact, dest)  # Atomic creation also rejects a racing writer.
-    return dict(bytes=dest.stat().st_size, rectangles=sum(len(p["rects"]) for p in pages),
-                base=meta["base"], target=meta["target"])
+        result = build_archives(old_dir, new_dir, artifact, tile)
+        os.link(artifact, dest)
+        return result
+
+
+def deliver(old_dir, new_dir, output=None):
+    """Measure both complete files and optionally retain only the chosen one."""
+    if output is not None and os.path.lexists(output):
+        raise ValueError(f"output already exists: {output}")
+    with TemporaryDirectory(prefix="atlaspatch-delivery-") as tmp:
+        patch_path, full_path = Path(tmp) / "update.atpatch", Path(tmp) / "atlas.zip"
+        patch = build_archives(old_dir, new_dir, patch_path, "auto", full_path)
+        patch_bytes, full_bytes = patch["bytes"], full_path.stat().st_size
+        if patch["base"] == patch["target"]:
+            mode, selected, size = "skip", None, 0
+        elif patch_bytes < full_bytes:
+            mode, selected, size = "patch", patch_path, patch_bytes
+        else:
+            mode, selected, size = "full", full_path, full_bytes
+        if output is not None and selected is not None:
+            with new_directory(output) as staged:
+                shutil.copyfile(selected, staged / selected.name)
+        return dict(mode=mode, bytes=size, patch_bytes=patch_bytes, full_bytes=full_bytes,
+                    artifact=selected.name if selected is not None else None,
+                    base=patch["base"], target=patch["target"])
 
 
 def patch_pages(records, layout):

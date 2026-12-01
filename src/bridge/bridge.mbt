@@ -82,8 +82,7 @@ pub fn layout_json(text : String) -> String {
 }
 
 ///|
-#export_name("diff_json")
-pub fn diff_json(text : String) -> String {
+fn read_comparison(text : String) -> Result[CompareRequest, String] {
   let req : CompareRequest = try {
     let value = @json.parse(text)
     guard value is Object(fields) &&
@@ -91,14 +90,37 @@ pub fn diff_json(text : String) -> String {
       fields.get("after") is Some(after) &&
       integer_layout(before) &&
       integer_layout(after) else {
-      return error_json("invalid comparison geometry")
+      return Err("invalid comparison geometry")
     }
     @json.from_json(value)
   } catch {
-    _ => return error_json("invalid comparison JSON")
+    _ => return Err("invalid comparison JSON")
+  }
+  Ok(req)
+}
+
+///|
+#export_name("diff_json")
+pub fn diff_json(text : String) -> String {
+  let req = match read_comparison(text) {
+    Ok(req) => req
+    Err(message) => return error_json(message)
   }
   match @atlas.diff_layout(req.before, req.after) {
     Ok(delta) => @json.to_json(delta).stringify()
+    Err(message) => error_json(message)
+  }
+}
+
+///|
+#export_name("changes_json")
+pub fn changes_json(text : String) -> String {
+  let req = match read_comparison(text) {
+    Ok(req) => req
+    Err(message) => return error_json(message)
+  }
+  match @atlas.diff_placements(req.before, req.after) {
+    Ok(changes) => @json.to_json(changes).stringify()
     Err(message) => error_json(message)
   }
 }

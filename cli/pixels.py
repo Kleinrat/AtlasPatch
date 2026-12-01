@@ -10,14 +10,15 @@ def changed_mask(left, right):
     return mask.point(lambda v: 255 if v else 0)
 
 
-def patches(mask, tile=16):
+def patches(mask, tile=16, *, bounds=None):
     """Merge adjacent dirty tiles into runs, then extend equal runs vertically."""
     width, height = mask.size
     if tile < 1:
         raise ValueError("tile must be positive")
-    bounds = mask.getbbox()
     if bounds is None:
-        return []
+        bounds = mask.getbbox()
+        if bounds is None:
+            return []
     left, top, right, bottom = bounds
     active = {}
     done = []

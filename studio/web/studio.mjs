@@ -3,6 +3,7 @@ let kit;
 const fmt = n => n.toLocaleString("zh-CN");
 const size = n => n<1024 ? n+" B" : (n/1024).toFixed(2)+" KiB";
 let current, replay, report, revision=0, selectedScene="edit", engineFn;
+let focusedItem=null,focusedButton=null;
 const controls=["verify","savePatch","saveBase","saveTarget","saveReplay","saveBest"];
 const importControls=["baseDir","targetDir","rawOld","rawNew"];
 function message(text, error=false){
@@ -21,8 +22,36 @@ function save(bytes,name,type){
 function draw(id,img){
   const {width:w,height:h}=img;
   const canvas=$(id);canvas.width=w;canvas.height=h;
-  canvas.style.width=$("zoom").value==="fit"?"100%":String(w*Number($("zoom").value))+"px";
+  const frame=id==="heat"?canvas:$(id+"Frame");
+  frame.style.width=$("zoom").value==="fit"?"100%":String(w*Number($("zoom").value))+"px";
   const ctx=canvas.getContext("2d"),data=ctx.createImageData(w,h);data.data.set(img.data);ctx.putImageData(data,0,0);return ctx;
+}
+function showPlacement(id,place,page){
+  const mark=$(id+"Mark");
+  mark.hidden=!place||place.page!==page;
+  if(mark.hidden)return;
+  const canvas=$(id),frame=$(id+"Frame"),surface=frame.parentElement;
+  const {x,y,w,h}=place;
+  Object.assign(mark.style,{left:100*x/canvas.width+"%",top:100*y/canvas.height+"%",
+    width:100*w/canvas.width+"%",height:100*h/canvas.height+"%"});
+  // Keep the outlined sprite in view even in a zoomed or very tall atlas.
+  surface.scrollLeft=(x+w/2)*canvas.clientWidth/canvas.width-surface.clientWidth/2;
+  surface.scrollTop=(y+h/2)*canvas.clientHeight/canvas.height-surface.clientHeight/2;
+}
+function focusItem(id,button){
+  const old=current.base.layout.placements.find(p=>p.id===id);
+  const next=current.target.layout.placements.find(p=>p.id===id);
+  focusedButton?.setAttribute("aria-pressed","false");
+  focusedItem={id,old,next};focusedButton=button;
+  button?.setAttribute("aria-pressed","true");
+  $("focusName").textContent="定位素材 · "+id;
+  for(const [control,label,place] of [["oldLocation","旧版",old],["newLocation","新版",next]]){
+    $(control).textContent=place?label+" · 第 "+(place.page+1)+" 页 ("+place.x+", "+place.y+") · "+place.w+"×"+place.h:label+" · 无此素材";
+    $(control).disabled=!place;
+  }
+  $("page").value=String((next||old).page);
+  renderPage();
+  $("focusPanel").scrollIntoView({block:"nearest"});
 }
 function renderPage(){
   if(!current)return;
@@ -36,6 +65,9 @@ function renderPage(){
   const old=a||empty,next=b||empty;
   if(base)draw("before",old);
   if(target)draw("after",next);
+  $("focusPanel").hidden=!focusedItem;
+  showPlacement("before",focusedItem?.old,i);
+  showPlacement("after",focusedItem?.next,i);
   if(!delta)return;
   const {mask}=kit.changed(old,next),heat=kit.blank(w,h);
   for(let j=0;j<mask.length;j++){
@@ -52,30 +84,37 @@ function renderPage(){
 }
 function renderItems(){
   if(!current)return;
+  focusedButton=null;
   if(!current.delta){
     const atlas=current.base||current.target;
     $("breakdown").textContent=atlas.layout.placements.length+" 件素材，等待另一版图集。";
-    $("items").replaceChildren();
+    $("matchCount").textContent="";$("items").replaceChildren();
     return;
   }
   const items=current.delta.items, counts=new Map();
   for(const {kind} of items)counts.set(kind,(counts.get(kind)||0)+1);
   $("breakdown").textContent=[...counts].map(([k,v])=>k+" "+v).join(" · ")||"无素材";
-  const visible=items.filter(x=>$("showAll").checked||x.kind!=="保留");
+  const query=$("itemSearch").value.trim().toLowerCase();
+  const visible=items.filter(x=>($("showAll").checked||x.kind!=="保留")&&x.id.toLowerCase().includes(query));
+  $("matchCount").textContent=fmt(visible.length)+" 项";
   const rows=visible.map(({id,kind})=>{
-    const tr=document.createElement("tr");
-    for(const v of [id,kind]){const td=document.createElement("td");td.textContent=v;tr.append(td);}
+    const tr=document.createElement("tr"),name=document.createElement("td"),change=document.createElement("td");
+    const button=document.createElement("button");button.type="button";button.className="item-link";
+    button.textContent=id;button.setAttribute("aria-pressed",String(id===focusedItem?.id));
+    if(id===focusedItem?.id)focusedButton=button;
+    button.onclick=()=>focusItem(id,button);
+    name.append(button);change.textContent=kind;tr.append(name,change);
     return tr;
   });
   if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");
-    td.colSpan=2;td.textContent="当前筛选下没有素材变化";tr.append(td);rows.push(tr);}
+    td.colSpan=2;td.textContent=query?"没有匹配的素材 ID":"当前筛选下没有素材变化";tr.append(td);rows.push(tr);}
   $("items").replaceChildren(...rows);
 }
 function render(){
   const {base,target,delta,fullBytes,tag,note,scene}=current;
   $("sourceTag").textContent=tag;$("sceneNote").textContent=note;
   $("metrics").hidden=!delta;
-  $("showAll").disabled=!delta;
+  $("showAll").disabled=!delta;$("itemSearch").disabled=!delta;
   if(delta){
     $("nChanged").textContent=fmt(delta.changedPixels);$("nPatch").textContent=size(delta.bytes.length);
     $("nFull").textContent=size(fullBytes.length);
@@ -124,6 +163,9 @@ async function update(prepare,success){
     const delta=paired?await kit.makePatch(state.base,state.target,policy):null;
     const fullBytes=paired?await kit.writeAtlas(state.target):null;
     if(ticket!==revision)return;
+    if(current?.base!==state.base||current?.target!==state.target){
+      focusedItem=null;$("itemSearch").value="";
+    }
     current={...state,delta,fullBytes,policy};selectedScene=state.scene;replay=state.replayed||null;
     report=null;$("benchWrap").hidden=true;
     $("benchHint").textContent=paired?"在当前两版图集上逐项生成补丁，并记录实际包体大小及写入面积。":"载入两版图集后可比较策略。";
@@ -142,6 +184,14 @@ for(const s of scenarios){
 }
 $("policy").onchange=()=>current?update(()=>({...current,replayed:null})):choose(selectedScene);
 $("page").onchange=renderPage;$("zoom").onchange=renderPage;$("showAll").onchange=renderItems;
+$("itemSearch").oninput=renderItems;
+for(const [control,side] of [["oldLocation","old"],["newLocation","next"]]){
+  $(control).onclick=()=>{$("page").value=String(focusedItem[side].page);renderPage();};
+}
+$("clearFocus").onclick=()=>{
+  focusedItem=null;focusedButton?.setAttribute("aria-pressed","false");renderPage();
+  (focusedButton||$("itemSearch")).focus();
+};
 function onFiles(id,fn){
   $(id).onchange=async e=>{const files=Array.from(e.target.files);e.target.value="";if(files.length)await fn(files);};
 }
@@ -254,4 +304,16 @@ $("saveReport").onclick=()=>{
     [r.policy,r.bytes,r.copiedPixels,r.rectangles,r.verified].join(","))].join("\r\n")+"\r\n";
   save(csv,"atlaspatch-strategies.csv","text/csv;charset=utf-8");
 };
-await choose(selectedScene);
+const initialParams=new URLSearchParams(window.location.search);
+const initialScene=initialParams.get("scene")??selectedScene;
+const knownScene=scenarios.some(s=>s.key===initialScene);
+const initialRevision=revision+1;
+await choose(knownScene?initialScene:selectedScene);
+if(knownScene&&revision===initialRevision){
+  const id=initialParams.get("sprite");
+  const item=id&&current?.delta?.items.find(item=>item.id===id);
+  if(item){
+    $("itemSearch").value=id;$("showAll").checked=item.kind==="保留";
+    focusItem(id);renderItems();
+  }
+}

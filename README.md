@@ -2,7 +2,7 @@
 
 [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
 
-一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.3.1。MoonBit 核心负责布局、几何校验和坐标差异；命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.4.0。MoonBit 核心负责布局、几何校验和坐标差异。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
 
 ## 从这里验证项目
 
@@ -11,6 +11,7 @@
 | 想核对的内容 | 仓库入口 | 可核对的结果 |
 | --- | --- | --- |
 | 别的 MoonBit 项目能否复用 | [独立消费者](examples/consumer/public_test.mbt) | 通过公开的 `pack` 接口增加图标，并断言旧图标保持原位 |
+| 想找回移到另一页的素材 | [在线打开跨页样例](https://kleinrat.github.io/AtlasPatch/?scene=merge&sprite=items%2Fgem-21.png) | 切换宝石的新旧位置，核对它从第 2 页移到第 1 页 |
 | 移动预算有什么作用 | [布局实现](src/atlas/compact.mbt)与下方固定示例 | 同一批素材，最多搬 1 件需 2 页，允许搬 2 件可压到 1 页 |
 | 面对真实素材时有何代价 | [90 张公开图标的测量记录](examples/serve-index-results.json) | 一次分类删除中，搬 2 件省下 3 页，额外改变 488 个像素 |
 | 更新能否还原正确画面 | [逐像素回放测试](tests/test_pixels.py) | 从旧图逐块写入，比较还原页与完整新版的每个 RGBA 字节 |
@@ -55,6 +56,24 @@ python cli/atlaspatch.py diff out/v1 out/full
 
 `diff --rectangles` 给出新页面上需要复制的矩形。以旧页为起点，把新页对应区域的 RGBA 字节直接覆盖到相同位置，新建页以透明像素初始化，并按 `drop_pages` 丢弃末尾退役页。复制透明像素会清除已经删除的内容。矩形按 16 × 16 的网格合并，支持边缘小块；精确变化像素数单独逐像素计算。
 
+## 决定这次更新发什么
+
+在仓库或发行 ZIP 的根目录运行。省略 `--output` 可只查看结果。
+
+```sh
+python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after --output shipment
+```
+
+`deliver` 逐页尝试 8、16、32 像素网格和整页，生成自适应补丁，再与完整新版 ZIP 比较实际字节数。结果为 JSON，构建脚本可以直接读取 `mode`、`bytes` 与 `artifact`。指定的输出目录须尚未存在。
+
+| `mode` | 接收方操作 |
+| --- | --- |
+| `patch` | 将 `shipment/update.atpatch` 应用到匹配的旧图集 |
+| `full` | 将 `shipment/atlas.zip` 解压到新目录即可使用，接收方无需旧版 |
+| `skip` | 继续使用现有版本，传输为 0 B，命令不会创建输出目录 |
+
+随包的局部换图示例用 Pillow 13 测得补丁 3,211 B、整包 4,429 B。两个候选同样大时选整包。PNG 编码器不同可能改变候选字节数。
+
 ## 生成补丁并在另一份旧图集上回放
 
 源码包带有一对真实可读的示例图集。下面三条命令可直接在解压后的根目录执行。前两条的输出路径须尚未存在。
@@ -65,7 +84,7 @@ python3 cli/atlaspatch.py apply studio/examples/before update.atpatch restored
 python3 cli/atlaspatch.py diff restored studio/examples/after --details
 ```
 
-最后一条应报告 `changed_pixels: 0`，同时新增、删除、移位和改尺寸的 ID 列表为空。补丁包含目标清单、变更 PNG 切片和两个 SHA-256 内容指纹。回放时整页逐一处理，透明像素的 RGB 也参与校验；目标布局和页内容通过校验后才发布输出目录。补丁验证的是内容一致性。可用 `--tile 8`、`16` 或 `32` 手动选择网格；工作台另支持按实际包体选择传输策略。
+最后一条应报告 `changed_pixels: 0`，同时新增、删除、移位和改尺寸的 ID 列表为空。补丁包含目标清单、变更 PNG 切片和两个 SHA-256 内容指纹。回放时整页逐一处理，透明像素的 RGB 也参与校验；目标布局和页内容通过校验后才发布输出目录。补丁验证的是内容一致性。需要固定生成补丁时，`patch` 默认使用 16 像素网格。传入 `--tile auto` 可逐页选择较小的编码，或用 `8`、`16`、`32`、`full` 指定策略。
 
 ## 直接复用 MoonBit 核心
 
@@ -82,7 +101,15 @@ let next = @atlas.pack(128, 128, [
 ], Some(first), move_budget=2).unwrap()
 ```
 
-读取外部布局时，用 `@atlas.validate_layout(layout)` 检查越界、重复 ID 与重叠。用 `@atlas.diff_layout(first, next)` 查看四组有序 ID：`added`、`removed`、`moved` 和 `resized`。同一个 ID 可以同时出现在后两组。只变更图案、保留尺寸与坐标时，通过 PNG 比较识别像素变化。JS 接口分别为 `layout_json`、`validate_json` 与 `diff_json`。
+读取外部布局时，用 `@atlas.validate_layout(layout)` 检查越界、重复 ID 与重叠。用 `@atlas.diff_layout(first, next)` 查看四组有序 ID：`added`、`removed`、`moved` 和 `resized`。同一个 ID 可以同时出现在后两组。只变更图案、保留尺寸与坐标时，通过 PNG 比较识别像素变化。
+
+渲染器需要清除旧位置、绘制新位置时，可用 `@atlas.diff_placements(first, next)`。每个几何变化的 ID 有一条记录，包含 `before`、`after` 两个位置和 `moved`、`resized` 两个标志。新增项的旧位置与删除项的新位置在 JSON 中为 `null`。同一项可同时移动和缩放。两张图集仅像素不同、位置和尺寸完全相同时，几何结果为空数组。
+
+Node.js 用户只需两份清单即可读取坐标，不必加载 PNG。直接导入随包引擎时，可使用 `layout_json`、`validate_json`、`diff_json` 和 `changes_json`。
+
+```sh
+node cli/layout.mjs changes out/v1/atlas.json out/compact/atlas.json
+```
 
 正式调用方应处理 `Result::Err`。页面尺寸、越界、重复 ID、旧布局重叠及过大素材都会返回错误。布局核心只接收尺寸和稳定 ID，返回位置，与 PNG 和文件系统解耦。CLI 的 PNG 读写和像素差异计算由 Python/Pillow 完成。JS 宿主也可以直接从 `cli/engine.mjs` 导入 `layout_json`。
 
@@ -117,8 +144,15 @@ python examples/make_demo.py out/demo
 
 **真实图标测试。** 取 npm 包 `serve-index@1.9.2` 的 90 张 PNG，按 64 × 64 像素打包。模拟删去 `page_white_*` 分类，留下 35 张。锁定旧位置和预算 1 都保留 6 页，变化 14,065 像素；预算 2 和全量重排都生成 3 页，搬动 2 件，变化 14,553 像素。这次更新用 488 个额外变化的像素换回了 3 页。原始素材来自公开软件包，分类删除是本项目设计的测试情景。
 
+| 同一次分类删除 | 新版页数 | 实际搬动 | 自适应补丁 | 完整新版 ZIP |
+| --- | ---: | ---: | ---: | ---: |
+| 锁定旧位置 | 6 | 0 | 4,109 B | 17,752 B |
+| 最多搬 2 件 | 3 | 2 | 4,117 B | 17,121 B |
+
+两次都选中补丁。在这组图标上，多传 8 B 就能让新版少占 3 页。基准脚本实际回放了选中的文件，并核对目标布局、逐页 RGBA 字节和 SHA-256。
 ```sh
-python examples/benchmark_serve_index.py /path/to/node_modules/serve-index
+npm install --prefix out/icon-benchmark --ignore-scripts serve-index@1.9.2
+python3 examples/benchmark_serve_index.py out/icon-benchmark/node_modules/serve-index
 ```
 
 测量记录在 [serve-index-results.json](examples/serve-index-results.json)。随包的合成演示无需第三方图标。搬动按共同 ID 的页码、横坐标或纵坐标变化统计；逐像素比较所有 RGBA 通道，退役页以透明内容参与比较。以上数字只代表对应输入。

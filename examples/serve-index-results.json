@@ -8,7 +8,17 @@
     "stable": {
       "pages": 6,
       "moved": 0,
-      "changed_pixels": 14065
+      "changed_pixels": 14065,
+      "delivery": {
+        "mode": "patch",
+        "bytes": 4109,
+        "patch_bytes": 4109,
+        "full_bytes": 17752,
+        "artifact": "update.atpatch",
+        "base": "c7273ca346f3c11ac43423b32e065a87600fa123ae2af15251fc6a7b2055d026",
+        "target": "af03c670d27d7ff63e3cffa9b2d0b0fa08299b0aed7ec61cf26ba9146d861fed",
+        "verified": true
+      }
     },
     "budget1": {
       "pages": 6,
@@ -18,7 +28,17 @@
     "budget2": {
       "pages": 3,
       "moved": 2,
-      "changed_pixels": 14553
+      "changed_pixels": 14553,
+      "delivery": {
+        "mode": "patch",
+        "bytes": 4117,
+        "patch_bytes": 4117,
+        "full_bytes": 17121,
+        "artifact": "update.atpatch",
+        "base": "c7273ca346f3c11ac43423b32e065a87600fa123ae2af15251fc6a7b2055d026",
+        "target": "6bcf56ef93e5ab529ba732b4418e2f8fa60706dee17c70423b87a9948587e23f",
+        "verified": true
+      }
     },
     "rebuild": {
       "pages": 3,

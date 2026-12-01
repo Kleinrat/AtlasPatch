@@ -27,3 +27,32 @@ test "consumer can invalidate only changed atlas coordinates" {
   assert_true(delta.added == ["new"] && delta.removed == ["old"])
   assert_true(delta.moved.is_empty() && delta.resized.is_empty())
 }
+
+///|
+test "a renderer obtains both page rectangles for a relocated sprite" {
+  let icon : @atlas.Placement = {
+    id: "cursor",
+    page: 0,
+    x: 5,
+    y: 1,
+    w: 2,
+    h: 2,
+  }
+  let old : @atlas.Layout = {
+    width: 16,
+    height: 8,
+    pages: 1,
+    placements: [icon],
+  }
+  let new : @atlas.Layout = {
+    ..old,
+    pages: 2,
+    placements: [{ ..icon, page: 1, x: 0, }],
+  }
+  let changes = @atlas.diff_placements(old, new).unwrap()
+  assert_true(changes.length() == 1)
+  let change = changes[0]
+  assert_true(change.id == "cursor" && change.moved && !change.resized)
+  assert_true(change.before is Some({ page: 0, x: 5, .. }))
+  assert_true(change.after is Some({ page: 1, x: 0, .. }))
+}

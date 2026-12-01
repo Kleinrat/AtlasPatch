@@ -2,6 +2,8 @@
 package "Kleinrat/atlaspatch/src/bridge"
 
 // Values
+pub fn changes_json(String) -> String
+
 pub fn diff_json(String) -> String
 
 pub fn layout_json(String) -> String

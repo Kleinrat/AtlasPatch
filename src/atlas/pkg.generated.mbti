@@ -8,6 +8,8 @@ import {
 // Values
 pub fn diff_layout(Layout, Layout) -> Result[LayoutDiff, String]
 
+pub fn diff_placements(Layout, Layout) -> Result[Array[PlacementChange], String]
+
 pub fn pack(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[Layout, String]
 
 pub fn validate_layout(Layout) -> Result[Unit, String]
@@ -46,6 +48,15 @@ pub(all) struct Placement {
 }
 pub fn Placement::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Placement::to_json(Self) -> @json.Json
+
+pub struct PlacementChange {
+  id : String
+  before : Placement?
+  after : Placement?
+  moved : Bool
+  resized : Bool
+}
+pub impl @json.ToJson for PlacementChange
 
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct Sprite {
