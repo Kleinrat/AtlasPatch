@@ -103,6 +103,14 @@ python3 cli/atlaspatch.py diff restored studio/examples/after --details
 
 最后一条应报告 `changed_pixels: 0`，同时新增、删除、移位和改尺寸的 ID 列表为空。补丁包含目标清单、变更 PNG 切片和两个 SHA-256 内容指纹。回放时整页逐一处理，透明像素的 RGB 也参与校验；目标布局和页内容通过校验后才发布输出目录。补丁验证的是内容一致性。需要固定生成补丁时，`patch` 默认使用 16 像素网格。传入 `--tile auto` 可逐页选择较小的编码，或用 `8`、`16`、`32`、`full` 指定策略。
 
+在当前源码版中，`diff --details` 还会返回 `pixel_changed_ids`。它按 ID 比较新旧图集中同尺寸素材自身的 RGBA 字节，移动到另一页的素材也能对应起来。仅移动的素材只出现在 `geometry.moved`，移动并换色的素材会出现在两处。新增、删除和改尺寸分别见 `geometry`。例如，按下文命令生成演示素材后运行：
+
+```sh
+python3 cli/atlaspatch.py diff out/demo/map/old out/demo/map/stable --details
+```
+
+36 个地图标记都保留了原坐标；`pixel_changed_ids` 列出换色的 `pin-09.png` 和 `pin-17.png`。
+
 ## 直接复用 MoonBit 核心
 
 核心包路径为 `Kleinrat/atlaspatch/src/atlas`。本地源码可在同一模块中 import，独立消费者可通过 MoonBit workspace 引入本地模块。随包的 examples/consumer 是单独声明模块依赖的使用示例，在该目录运行 moon test --target js 即可实测。

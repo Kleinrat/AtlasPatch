@@ -8,11 +8,40 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 from make_demo import CASES, create_case
 from atlaspatch import bake, compare, read_page, layout
-from atlas_io import engine_session
+from atlas_io import engine_session, write_manifest
 from pixels import changed_mask, patches
 
 
 class RasterChecks(unittest.TestCase):
+    def test_details_tracks_sprite_pixels_by_id_across_pages(self):
+        # Swap two sprites across pages; only one changes its RGBA content.
+        red, blue, green = (255, 0, 0, 255), (0, 0, 255, 255), (0, 255, 0, 255)
+        clear, hidden = (0, 0, 0, 0), (1, 0, 0, 0)
+        before = [("a", 0, 0, 1, red), ("b", 1, 0, 1, blue),
+                  ("z", 0, 1, 1, clear), ("resized", 0, 2, 1, red),
+                  ("removed", 1, 2, 1, blue)]
+        after = [("b", 0, 0, 1, blue), ("z", 0, 1, 1, hidden),
+                 ("a", 1, 0, 1, green), ("resized", 0, 2, 2, green),
+                 ("added", 1, 2, 1, red)]
+        with tempfile.TemporaryDirectory() as folder:
+            old, new = Path(folder) / "old", Path(folder) / "new"
+            for dest, specs in [(old, before), (new, after)]:
+                dest.mkdir()
+                pages = [Image.new("RGBA", (4, 1)) for _ in range(2)]
+                placements = []
+                for name, page, x, width, color in specs:
+                    placements.append(dict(id=name, page=page, x=x, y=0, w=width, h=1))
+                    pages[page].paste(color, (x, 0, x + width, 1))
+                for index, image in enumerate(pages):
+                    image.save(dest / f"page-{index}.png")
+                write_manifest(dest, dict(width=4, height=1, pages=2, placements=placements))
+
+            details = compare(old, new, details=True)
+            self.assertEqual(details["pixel_changed_ids"], ["a", "z"])
+            self.assertEqual(details["geometry"]["moved"], ["a", "b"])
+            self.assertEqual(compare(new, new, details=True)["pixel_changed_ids"], [])
+            self.assertNotIn("pixel_changed_ids", compare(old, new))
+
     def test_each_demo_and_patch_reconstruction(self):
         with tempfile.TemporaryDirectory() as folder:
             for key, _, _, page in CASES:

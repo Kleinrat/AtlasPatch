@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Bake real PNG atlases using the compiled MoonBit layout engine."""
 import argparse
+from collections import defaultdict
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -54,17 +56,39 @@ def bake(assets, dest, page=None, previous=None, move_budget=0):
     return plan
 
 
+def comparable_sprites_by_page(plan, excluded_ids):
+    by_page = defaultdict(list)
+    for sprite in plan["placements"]:
+        if sprite["id"] not in excluded_ids:
+            by_page[sprite["page"]].append(sprite)
+    return by_page
+
+
+def record_sprite_pixels(image, sprites, digests):
+    for sprite in sprites:
+        x, y = sprite["x"], sprite["y"]
+        box = (x, y, x + sprite["w"], y + sprite["h"])
+        digests[sprite["id"]] = sha256(image.crop(box).tobytes()).digest()
+
+
 def compare(old_dir, new_dir, with_rectangles=False, details=False):
     old, new = load_manifest(old_dir), load_manifest(new_dir)
     with engine_session() as request:
         geometry = diff_layout(old, new, request)
         moved = sorted(geometry["moved"])
         resized = set(geometry["resized"])
+        if details:
+            old_sprites = comparable_sprites_by_page(old, resized.union(geometry["removed"]))
+            new_sprites = comparable_sprites_by_page(new, resized.union(geometry["added"]))
+            old_pixels, new_pixels = {}, {}
         anchor_moves = sum(name not in resized for name in moved)
         counts = []
         updates = []
         for page in range(max(old["pages"], new["pages"])):
             a, b = read_page(old_dir, old, page), read_page(new_dir, new, page)
+            if details:
+                record_sprite_pixels(a, old_sprites[page], old_pixels)
+                record_sprite_pixels(b, new_sprites[page], new_pixels)
             mask = changed_mask(a, b)
             counts.append(mask.histogram()[255])
             if with_rectangles and page < new["pages"]:
@@ -76,6 +100,9 @@ def compare(old_dir, new_dir, with_rectangles=False, details=False):
                 changed_pixels_per_page=counts)
     if details:
         result["geometry"] = geometry
+        result["pixel_changed_ids"] = sorted(
+            name for name in old_pixels if old_pixels[name] != new_pixels[name]
+        )
     if with_rectangles:
         result.update(tile_size=16, copy_rectangles=updates,
                       drop_pages=list(range(new["pages"], old["pages"])))
@@ -106,7 +133,8 @@ def main():
     diff.add_argument("old", type=Path)
     diff.add_argument("new", type=Path)
     diff.add_argument("--rectangles", action="store_true", help="include regions to copy from new pages and old pages to drop")
-    diff.add_argument("--details", action="store_true", help="list added, removed, moved and resized IDs")
+    diff.add_argument("--details", action="store_true",
+                      help="list geometry changes and same-sized sprites with changed RGBA pixels")
     patch = commands.add_parser("patch", help="write a verified-layout PNG update archive")
     patch.add_argument("old", type=Path)
     patch.add_argument("new", type=Path)
