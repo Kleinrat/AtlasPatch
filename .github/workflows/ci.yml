@@ -10,11 +10,11 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - name: Install MoonBit and Pillow
@@ -23,8 +23,12 @@ jobs:
           bash "$RUNNER_TEMP/install-moonbit.sh"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
           python3 -m pip install -r requirements.txt
-      - name: Verify distributed engine, sources, PNGs and Studio
-        run: sh scripts/verify.sh
+      - name: Check compiler version and MoonBit sources
+        run: sh scripts/verify.sh check
+      - name: Build MoonBit JavaScript bridge and native core
+        run: sh scripts/verify.sh build
+      - name: Test core, distributed engine, PNGs and offline Studio
+        run: sh scripts/verify.sh test
       - name: Rebuild compiler output and verify its public interface
         run: |
           sh scripts/build.sh
@@ -37,7 +41,7 @@ jobs:
           cp studio/AtlasPatch-Studio.html "$RUNNER_TEMP/atlas-pages/index.html"
       - name: Upload Studio
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/atlas-pages
 
@@ -57,4 +61,4 @@ jobs:
     steps:
       - name: Deploy Studio
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

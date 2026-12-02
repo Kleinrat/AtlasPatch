@@ -1,8 +1,14 @@
 # AtlasPatch
 
-[在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
+[Mooncakes 安装与 API](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.0) · [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
 
-一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.4.0。MoonBit 核心负责布局、几何校验和坐标差异。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.5.0。MoonBit 核心负责布局、几何校验、坐标差异和补丁矩形规划。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+
+## 安装 MoonBit 库
+
+在自己的 MoonBit 工程中运行 `moon add Kleinrat/atlaspatch@0.5.0`，然后在 `moon.pkg` 导入 `"Kleinrat/atlaspatch/src/atlas"`。编译器需要 `moonc 1.0.0-rc1` 或更高版本。库只依赖 MoonBit 标准库，PNG 工具和 Studio 随 GitHub 发行包提供。[最小可运行示例](PACKAGE.md)
+
+从本仓库运行 `sh scripts/verify-registry.sh` 可另建一个临时工程，从 Mooncakes 安装指定版本，并在 JS 和 native 上运行公开接口的测试。该工程位于仓库外，用完会自动清理。
 
 ## 从这里验证项目
 
@@ -22,7 +28,18 @@
 sh scripts/verify.sh
 ```
 
-脚本检查 JS/native 核心、独立消费者、随包引擎、PNG 回放、工作台与 Python 双向补丁互读，并构建嵌入真实引擎的 HTML。任何一项失败都会返回非零退出码。布局库的使用示例、算法边界和复现实验命令见下文。
+脚本先检查编译器版本与源码，构建 JS 桥接和 native 核心。测试阶段检查 JS/native 核心、独立消费者、随包引擎、PNG 回放、工作台与 Python 双向补丁互读，并构建嵌入真实引擎的 HTML。任何一项失败都会返回非零退出码。布局库的使用示例、算法边界和复现实验命令见下文。
+
+### 月赛验收入口
+
+| 验收内容 | 核对方式 |
+| --- | --- |
+| 1 · 主要语言与编译器 | [MoonBit 核心](src/atlas)负责排布、预算内重排、布局校验、差异比较和补丁矩形规划。CI 用 `moonc -v` 检查最低版本 `1.0.0-rc1`。 |
+| 2–3 · 公开历史与核心功能 | 查看[公开提交记录](https://github.com/Kleinrat/AtlasPatch/commits/main/)和[分发版本](https://github.com/Kleinrat/AtlasPatch/releases)。选“跨页合并”，可定位旧图，再回放补丁核对新版。 |
+| 4、6 · 安装、使用与最小示例 | [包使用说明](PACKAGE.md)展示从安装到第一个断言的过程。[独立模块](examples/consumer)演示从公开 API 更新图集。 |
+| 5、7 · 持续集成与测试 | [源码 CI](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)逐阶段检查、构建、测试。核心测试覆盖几何边界，PNG 回放比较逐页 RGBA；随包引擎另用独立几何算法复查。 |
+| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.0)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
+| 9 · 许可证与参考来源 | [MIT 许可证](LICENSE)和[第三方来源说明](NOTICE.md)。离线 HTML 内也含随附组件的许可证文本。 |
 
 ## 离线工作台与样例
 
@@ -105,13 +122,15 @@ let next = @atlas.pack(128, 128, [
 
 渲染器需要清除旧位置、绘制新位置时，可用 `@atlas.diff_placements(first, next)`。每个几何变化的 ID 有一条记录，包含 `before`、`after` 两个位置和 `moved`、`resized` 两个标志。新增项的旧位置与删除项的新位置在 JSON 中为 `null`。同一项可同时移动和缩放。两张图集仅像素不同、位置和尺寸完全相同时，几何结果为空数组。
 
-Node.js 用户只需两份清单即可读取坐标，不必加载 PNG。直接导入随包引擎时，可使用 `layout_json`、`validate_json`、`diff_json` 和 `changes_json`。
+Node.js 用户只需两份清单即可读取坐标，不必加载 PNG。直接导入随包引擎时，可使用 `layout_json`、`validate_json`、`diff_json`、`changes_json` 和 `regions_json`。
 
 ```sh
 node cli/layout.mjs changes out/v1/atlas.json out/compact/atlas.json
 ```
 
 正式调用方应处理 `Result::Err`。页面尺寸、越界、重复 ID、旧布局重叠及过大素材都会返回错误。布局核心只接收尺寸和稳定 ID，返回位置，与 PNG 和文件系统解耦。CLI 的 PNG 读写和像素差异计算由 Python/Pillow 完成。JS 宿主也可以直接从 `cli/engine.mjs` 导入 `layout_json`。
+
+Python 命令行和内嵌引擎的 Studio 将检测到变化的网格段送给 MoonBit 的 `patch_regions`。它合并相邻行中跨度相同的区域，按目标页面边缘裁切，生成局部更新所需的矩形。Python 和 JavaScript 负责 PNG 编解码、逐像素比较和 ZIP 包大小测量。源码包中的独立示例也展示了渲染器直接调用此接口的方式。[公开接口及示例](examples/consumer/public_test.mbt)
 
 ## 布局策略
 

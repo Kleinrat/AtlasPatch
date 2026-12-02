@@ -56,3 +56,18 @@ test "a renderer obtains both page rectangles for a relocated sprite" {
   assert_true(change.before is Some({ page: 0, x: 5, .. }))
   assert_true(change.after is Some({ page: 1, x: 0, .. }))
 }
+
+///|
+test "a texture uploader obtains one clipped copy rectangle for matching row spans" {
+  let runs : Array[@atlas.TileRun] = [
+    { row: 0, start: 1, end: 2, },
+    { row: 0, start: 2, end: 3, },
+    { row: 1, start: 1, end: 3, },
+    { row: 3, start: 1, end: 3, },
+  ]
+  let updates = @atlas.patch_regions(20, 27, 8, runs).unwrap()
+  // The empty tile row separates the last upload; right and bottom edges clip.
+  assert_true(
+    updates is [{ x: 8, y: 0, w: 12, h: 16, }, { x: 8, y: 24, w: 12, h: 3, }],
+  )
+}

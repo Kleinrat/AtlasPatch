@@ -273,7 +273,7 @@ for(const [id,incr] of [["rawOld",false],["rawNew",true]]){
 if(typeof EMBEDDED_ENGINE==="string"&&EMBEDDED_ENGINE){
   try{const core=await import("data:text/javascript;base64,"+EMBEDDED_ENGINE);
     engineFn=core.layout_json;
-    kit=createKit(window.png,window.JSZip,core.validate_json);
+    kit=createKit(window.png,window.JSZip,core.validate_json,core.regions_json);
     if(typeof engineFn!=="function")throw new Error("缺少导出 layout_json");
     $("packer").hidden=false;$("engineHint").textContent="此构建已嵌入 MoonBit 引擎。选择原始 PNG 素材目录可直接打包并比较。";
   }catch(e){$("engineHint").textContent="引擎载入失败："+e.message;}

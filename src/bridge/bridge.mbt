@@ -143,3 +143,34 @@ pub fn validate_json(text : String) -> String {
     Err(message) => error_json(message)
   }
 }
+
+///|
+#derive(@json.FromJson)
+priv struct RegionsRequest {
+  width : Int32
+  height : Int32
+  tile : Int32
+  runs : Array[@atlas.TileRun]
+}
+
+///|
+/// Plan a page's pixel copy operations from its dirty tile runs.
+#export_name("regions_json")
+pub fn regions_json(text : String) -> String {
+  let req : RegionsRequest = try {
+    let value = @json.parse(text)
+    if !integer_fields(value, ["width", "height", "tile"]) ||
+      !integer_items(value, "runs", ["row", "start", "end"]) {
+      return error_json(
+        "page dimensions, tile and run coordinates must be integers",
+      )
+    }
+    @json.from_json(value)
+  } catch {
+    _ => return error_json("invalid tile run request JSON")
+  }
+  match @atlas.patch_regions(req.width, req.height, req.tile, req.runs) {
+    Ok(regions) => @json.to_json(regions).stringify()
+    Err(message) => error_json(message)
+  }
+}

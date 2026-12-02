@@ -1,5 +1,5 @@
 // Shared byte-exact PNG and atlas operations for Node.js and the offline viewer.
-export function createKit(pngModule, Zip, validateJSON) {
+export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
   const PNG = pngModule.PNG || pngModule;
   const BufferType = new PNG({width:1,height:1}).data.constructor;
   const encoder = new TextEncoder();
@@ -101,20 +101,37 @@ export function createKit(pngModule, Zip, validateJSON) {
   function regions(mask,W,H,tile) {
     const cols=Math.ceil(W/tile),rows=Math.ceil(H/tile),dirty=new Uint8Array(cols*rows);
     for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(mask[y*W+x]) dirty[(y/tile|0)*cols+(x/tile|0)]=1;
-    const done=[];let prev=new Map();
-    for(let ty=0;ty<rows;ty++) {
-      const next=new Map();
-      for(let tx=0;tx<cols;) {
-        if(!dirty[ty*cols+tx]){tx++;continue;}
-        const start=tx;
-        while(tx<cols && dirty[ty*cols+tx])tx++;
-        const key=start+"-"+tx;
-        const rect=prev.get(key)||{x:start*tile,y:ty*tile,w:Math.min(W,tx*tile)-start*tile,h:0};
-        rect.h=Math.min(H,(ty+1)*tile)-rect.y;next.set(key,rect);prev.delete(key);
+    const runs=[];
+    for(let row=0;row<rows;row++){
+      let col=0;
+      while(col<cols){
+        if(!dirty[row*cols+col]){col++;continue;}
+        const start=col;
+        while(col<cols && dirty[row*cols+col])col++;
+        runs.push({row,start,end:col});
       }
-      done.push(...prev.values());prev=next;
     }
-    return done.concat([...prev.values()]);
+    let rects;
+    if(regionsJSON){
+      rects=JSON.parse(regionsJSON(JSON.stringify({width:W,height:H,tile,runs})));
+      assert(Array.isArray(rects),rects.error||"补丁矩形计算失败");
+    }else{
+      // Standalone consumers can still run without an embedded MoonBit engine.
+      rects=[];
+      const lastBySpan=new Map();
+      for(const {row,start,end} of runs){
+        const key=start+"-"+end,y=row*tile,bottom=Math.min(H,y+tile);
+        const prior=lastBySpan.get(key);
+        if(prior && prior.y+prior.h===y){
+          prior.h=bottom-prior.y;
+        }else{
+          const x=start*tile,rect={x,y,w:Math.min(W,end*tile)-x,h:bottom-y};
+          rects.push(rect);lastBySpan.set(key,rect);
+        }
+      }
+    }
+    // Preserve v1 Studio slice numbering and ZIP bytes (finish row, then x).
+    return rects.sort((a,b)=>(a.y+a.h)-(b.y+b.h)||a.x-b.x);
   }
   function spritePixelsEqual(before,old,after,next){
     const length=old.w*4;

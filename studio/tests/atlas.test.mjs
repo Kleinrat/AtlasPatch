@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import PNG from "../vendor/pngjs.cjs";
 import Zip from "../vendor/jszip.cjs";
 import {createKit} from "../src/atlas.mjs";
+import {regions_json,validate_json} from "../../cli/engine.mjs";
 import {scenarios,samplePair} from "../src/samples.mjs";
 const k=createKit(PNG,Zip);
 const wrap=img=>k.validated({width:img.width,height:img.height,pages:1,placements:[]},[img]);
@@ -112,4 +113,29 @@ test("RGBA subarrays may start at an unaligned offset",()=>{
   const b=k.blank(2,1);b.data[6]=19;
   const diff=k.changed(a,b);
   assert.equal(diff.count,1);assert.deepEqual([...diff.mask],[0,1]);
+});
+
+test("MoonBit regions preserve v1 slice numbering and bytes on clipped tiles",async()=>{
+  const calls=[];
+  const native=createKit(PNG,Zip,validate_json,input=>{
+    calls.push(JSON.parse(input));
+    return regions_json(input);
+  });
+  const old=k.blank(25,17),next=k.blank(25,17);
+  for(const [x,y] of [[0,0],[16,0],[24,0],[0,8],[24,8],[0,16],[24,16]]){
+    next.data[(y*25+x)*4+3]=255;
+  }
+  const a=wrap(old),b=wrap(next);
+  const patch=await native.makePatch(a,b,"8");
+  assert.deepEqual(calls.map(c=>c.tile),[8]);
+  assert.deepEqual(patch.meta.pages[0].rects,[
+    {x:16,y:0,w:9,h:8,file:"p0-0.png"},
+    {x:0,y:0,w:8,h:17,file:"p0-1.png"},
+    {x:24,y:8,w:1,h:9,file:"p0-2.png"},
+  ]);
+  assert.deepEqual(patch.bytes,(await k.makePatch(a,b,"8")).bytes);
+  const adaptive=await native.makePatch(a,b,"auto");
+  assert.deepEqual(calls.slice(1).map(c=>c.tile),[8,16,32]);
+  assert.deepEqual(adaptive.bytes,(await k.makePatch(a,b,"auto")).bytes);
+  assert.deepEqual(await native.applyPatch(a,adaptive.bytes),b);
 });

@@ -8,7 +8,7 @@ import sys
 
 from PIL import Image
 from pixels import changed_mask, patches
-from atlas_io import layout, diff_layout, load_manifest, read_page, write_manifest, new_directory
+from atlas_io import layout, diff_layout, engine_session, load_manifest, read_page, write_manifest, new_directory
 from delta import create_patch, apply_patch, deliver
 
 def get_assets(folder):
@@ -56,19 +56,20 @@ def bake(assets, dest, page=None, previous=None, move_budget=0):
 
 def compare(old_dir, new_dir, with_rectangles=False, details=False):
     old, new = load_manifest(old_dir), load_manifest(new_dir)
-    geometry = diff_layout(old, new)
-    moved = sorted(geometry["moved"])
-    resized = set(geometry["resized"])
-    anchor_moves = sum(name not in resized for name in moved)
-    counts = []
-    updates = []
-    for page in range(max(old["pages"], new["pages"])):
-        a, b = read_page(old_dir, old, page), read_page(new_dir, new, page)
-        mask = changed_mask(a, b)
-        counts.append(mask.histogram()[255])
-        if with_rectangles and page < new["pages"]:
-            updates.extend(dict(page=page, x=x, y=y, w=x1-x, h=y1-y)
-                           for x,y,x1,y1 in patches(mask))
+    with engine_session() as request:
+        geometry = diff_layout(old, new, request)
+        moved = sorted(geometry["moved"])
+        resized = set(geometry["resized"])
+        anchor_moves = sum(name not in resized for name in moved)
+        counts = []
+        updates = []
+        for page in range(max(old["pages"], new["pages"])):
+            a, b = read_page(old_dir, old, page), read_page(new_dir, new, page)
+            mask = changed_mask(a, b)
+            counts.append(mask.histogram()[255])
+            if with_rectangles and page < new["pages"]:
+                updates.extend(dict(page=page, x=x, y=y, w=x1-x, h=y1-y)
+                               for x,y,x1,y1 in patches(mask, request=request))
     result = dict(pages=new["pages"], retained=geometry["retained"],
                 moved=len(moved), moved_ids=moved, anchor_moves=anchor_moves,
                 resized_moves=len(moved) - anchor_moves, changed_pixels=sum(counts),

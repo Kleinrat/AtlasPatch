@@ -4,8 +4,8 @@ import path from "node:path";
 import PNG from "../vendor/pngjs.cjs";
 import Zip from "../vendor/jszip.cjs";
 import {createKit} from "../src/atlas.mjs";
-import {validate_json} from "../../cli/engine.mjs";
-const kit=createKit(PNG,Zip,validate_json);
+import {validate_json,regions_json} from "../../cli/engine.mjs";
+const kit=createKit(PNG,Zip,validate_json,regions_json);
 const read=dir=>kit.readAtlas(async name=>new Uint8Array(await fs.readFile(path.join(dir,name))));
 async function saveNew(filename,bytes){
   const temporary=await fs.mkdtemp(path.join(path.dirname(path.resolve(filename)),".atlaspatch-"));

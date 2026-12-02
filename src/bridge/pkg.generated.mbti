@@ -8,6 +8,8 @@ pub fn diff_json(String) -> String
 
 pub fn layout_json(String) -> String
 
+pub fn regions_json(String) -> String
+
 pub fn validate_json(String) -> String
 
 // Errors

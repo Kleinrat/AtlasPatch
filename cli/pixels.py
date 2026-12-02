@@ -1,5 +1,6 @@
 """Convert changed pixels to non-overlapping update rectangles on a tile grid."""
 from PIL import ImageChops
+from atlas_io import engine_request
 
 
 def changed_mask(left, right):
@@ -10,8 +11,8 @@ def changed_mask(left, right):
     return mask.point(lambda v: 255 if v else 0)
 
 
-def patches(mask, tile=16, *, bounds=None):
-    """Merge adjacent dirty tiles into runs, then extend equal runs vertically."""
+def patches(mask, tile=16, *, bounds=None, request=engine_request):
+    """Identify dirty tile runs; let MoonBit merge and clip their rectangles."""
     width, height = mask.size
     if tile < 1:
         raise ValueError("tile must be positive")
@@ -20,23 +21,20 @@ def patches(mask, tile=16, *, bounds=None):
         if bounds is None:
             return []
     left, top, right, bottom = bounds
-    active = {}
-    done = []
-    for y in range(top // tile * tile, bottom, tile):
+    runs = []
+    for row in range(top // tile, (bottom - 1) // tile + 1):
+        y = row * tile
         y1 = min(y + tile, height)
-        runs = []
-        for x in range(left // tile * tile, right, tile):
-            x1 = min(x + tile, width)
-            if mask.crop((x, y, x1, y1)).getbbox() is None:
-                continue
-            if runs and runs[-1][1] == x:
-                runs[-1] = (runs[-1][0], x1)
-            else:
-                runs.append((x, x1))
-        extended = {}
-        for x, x1 in runs:
-            old = active.pop((x, x1), None)
-            extended[x, x1] = (x, old[1] if old else y, x1, y1)
-        done.extend(active.values())
-        active = extended
-    return sorted(done + list(active.values()), key=lambda box: (box[1], box[0]))
+        start = None
+        for col in range(left // tile, (right - 1) // tile + 1):
+            x = col * tile
+            dirty = mask.crop((x, y, min(x + tile, width), y1)).getbbox() is not None
+            if dirty and start is None:
+                start = col
+            elif not dirty and start is not None:
+                runs.append(dict(row=row, start=start, end=col))
+                start = None
+        if start is not None:
+            runs.append(dict(row=row, start=start, end=col + 1))
+    result = request("regions", dict(width=width, height=height, tile=tile, runs=runs))
+    return [(r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]) for r in result]

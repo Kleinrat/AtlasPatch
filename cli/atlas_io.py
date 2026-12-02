@@ -17,8 +17,12 @@ def engine_request(command, request):
     node = os.environ.get("ATLASPATCH_NODE", "node")
     result = subprocess.run([node, str(ENGINE), command], input=json.dumps(request),
                             capture_output=True, text=True, check=True)
-    data = json.loads(result.stdout)
-    if "error" in data:
+    return engine_result(result.stdout)
+
+
+def engine_result(text):
+    data = json.loads(text)
+    if isinstance(data, dict) and "error" in data:
         raise ValueError(data["error"])
     return data
 
@@ -28,8 +32,27 @@ def layout(width, height, sprites, previous=None, move_budget=0):
                                        previous=previous, move_budget=move_budget))
 
 
-def diff_layout(before, after):
-    return engine_request("diff", dict(before=before, after=after))
+@contextmanager
+def engine_session():
+    """Send independent JSON requests without restarting Node for every page."""
+    node = os.environ.get("ATLASPATCH_NODE", "node")
+    with subprocess.Popen([node, str(ENGINE), "stream"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
+        def request(command, payload):
+            process.stdin.write(json.dumps([command, payload], separators=(",", ":")) + "\n")
+            process.stdin.flush()
+            line = process.stdout.readline()
+            if not line:
+                raise ValueError("MoonBit engine closed before returning a result")
+            return engine_result(line)
+        try:
+            yield request
+        finally:
+            process.stdin.close()
+
+
+def diff_layout(before, after, request=engine_request):
+    return request("diff", dict(before=before, after=after))
 
 
 def decode_json(text):

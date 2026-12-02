@@ -8,6 +8,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
 from make_demo import CASES, create_case
 from atlaspatch import bake, compare, read_page, layout
+from atlas_io import engine_session
 from pixels import changed_mask, patches
 
 
@@ -41,6 +42,15 @@ class RasterChecks(unittest.TestCase):
 
                 if key == "double":
                     self.assertEqual([plans[m]["pages"] for m in ("stable", "budget1", "budget2")], [2, 2, 1])
+
+    def test_stream_accepts_next_region_request_after_invalid_runs(self):
+        page = dict(width=17, height=9, tile=8)
+        with engine_session() as request:
+            with self.assertRaises(ValueError):
+                request("regions", {**page, "runs": [dict(row=0, start=2, end=4)]})
+            last_tile = [dict(row=1, start=2, end=3)]
+            self.assertEqual(request("regions", {**page, "runs": last_tile}),
+                             [dict(x=16, y=8, w=1, h=1)])
 
     def test_rgb_only_and_alpha_only_changes(self):
         a = Image.new("RGBA",(17,18))

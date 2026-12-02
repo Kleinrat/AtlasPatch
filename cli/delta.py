@@ -12,7 +12,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo
 
 from PIL import Image
 from atlas_io import FORMAT as ATLAS_FORMAT
-from atlas_io import decode_json, diff_layout, load_manifest, new_directory, read_page, write_manifest
+from atlas_io import decode_json, diff_layout, engine_session, load_manifest, new_directory, read_page, write_manifest
 from pixels import changed_mask, patches
 
 FORMAT = "atlaspatch-delta/1"
@@ -67,14 +67,14 @@ def write_rectangles(archive, page, after, boxes, whole_png):
     return dict(page=page, rects=rects)
 
 
-def select_page(archive, page, before, after, policy, whole_png):
+def select_page(archive, page, before, after, policy, whole_png, request):
     mask = changed_mask(before, after)
     bounds = mask.getbbox()
     if bounds is None:
         return None
     whole = [(0, 0, *after.size)]
     if policy != "auto":
-        boxes = whole if policy == "full" else patches(mask, policy, bounds=bounds)
+        boxes = whole if policy == "full" else patches(mask, policy, bounds=bounds, request=request)
         return write_rectangles(archive, page, after, boxes, whole_png)
 
     # Each candidate contains the same single metadata member. Its differing
@@ -84,7 +84,7 @@ def select_page(archive, page, before, after, policy, whole_png):
     best_size = None
     with ExitStack() as candidates:
         for choice in (*TILES, "full"):
-            boxes = tuple(whole if choice == "full" else patches(mask, choice, bounds=bounds))
+            boxes = tuple(whole if choice == "full" else patches(mask, choice, bounds=bounds, request=request))
             if boxes in seen:
                 continue
             seen.add(boxes)
@@ -110,10 +110,11 @@ def build_archives(old_dir, new_dir, patch_path, policy, full_path=None):
     if policy not in (*TILES, "full", "auto"):
         raise ValueError("tile must be 8, 16, 32, full or auto")
     old, new = load_manifest(old_dir), load_manifest(new_dir)
-    diff_layout(old, new)
-    target_layout = canonical_layout(new)
     old_hashes, new_hashes, pages = [], [], []
     with ExitStack() as files:
+        request = files.enter_context(engine_session())
+        diff_layout(old, new, request)
+        target_layout = canonical_layout(new)
         archive = files.enter_context(ZipFile(patch_path, "w"))
         full = files.enter_context(ZipFile(full_path, "w")) if full_path is not None else None
         if full is not None:
@@ -130,7 +131,7 @@ def build_archives(old_dir, new_dir, patch_path, policy, full_path=None):
             if full is not None:
                 whole_png = png_bytes(after)
                 write_entry(full, f"page-{page}.png", whole_png)
-            record = select_page(archive, page, before, after, policy, whole_png)
+            record = select_page(archive, page, before, after, policy, whole_png, request)
             if record:
                 pages.append(record)
         meta = dict(format=FORMAT, base=identity(old, old_hashes), target=identity(new, new_hashes),

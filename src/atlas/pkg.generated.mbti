@@ -12,6 +12,8 @@ pub fn diff_placements(Layout, Layout) -> Result[Array[PlacementChange], String]
 
 pub fn pack(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[Layout, String]
 
+pub fn patch_regions(Int32, Int32, Int32, Array[TileRun]) -> Result[Array[PatchRegion], String]
+
 pub fn validate_layout(Layout) -> Result[Unit, String]
 
 // Errors
@@ -36,6 +38,15 @@ pub(all) struct LayoutDiff {
   resized : Array[String]
 }
 pub fn LayoutDiff::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub struct PatchRegion {
+  x : Int32
+  y : Int32
+  w : Int32
+  h : Int32
+}
+pub fn PatchRegion::to_json(Self) -> @json.Json
 
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct Placement {
@@ -66,6 +77,14 @@ pub(all) struct Sprite {
 }
 pub fn Sprite::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Sprite::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson)
+pub(all) struct TileRun {
+  row : Int32
+  start : Int32
+  end : Int32
+}
+pub fn TileRun::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 // Type aliases
 
