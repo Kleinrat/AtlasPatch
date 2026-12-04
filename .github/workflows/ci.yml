@@ -29,6 +29,8 @@ jobs:
         run: sh scripts/verify.sh build
       - name: Test core, distributed engine, PNGs and offline Studio
         run: sh scripts/verify.sh test
+      - name: Deliver the bundled sample with the Python CLI
+        run: python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after
       - name: Rebuild compiler output and verify its public interface
         run: |
           sh scripts/build.sh
@@ -45,9 +47,37 @@ jobs:
         with:
           path: ${{ runner.temp }}/atlas-pages
 
+  # Exercise the minimum Python version documented in the README.
+  verify-python39:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.9'
+      - name: Install MoonBit and Pillow
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install-moonbit.sh"
+          bash "$RUNNER_TEMP/install-moonbit.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          python3 -m pip install -r requirements.txt
+      - name: Confirm the documented minimum interpreter
+        run: python3 -c "import sys, PIL; assert sys.version_info[:2] == (3, 9); print(sys.version, 'Pillow', PIL.__version__)"
+      - name: Check compiler version and MoonBit sources
+        run: sh scripts/verify.sh check
+      - name: Build MoonBit JavaScript bridge and native core
+        run: sh scripts/verify.sh build
+      - name: Test core, distributed engine, PNGs and offline Studio on Python 3.9
+        run: sh scripts/verify.sh test
+      - name: Deliver the bundled sample with the Python CLI
+        run: python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after
+
   publish-studio:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: verify
+    needs: [verify, verify-python39]
     runs-on: ubuntu-latest
     permissions:
       pages: write

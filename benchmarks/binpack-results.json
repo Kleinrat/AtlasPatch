@@ -1,0 +1,93 @@
+{
+  "atlaspatch": {
+    "module": "Kleinrat/atlaspatch",
+    "version": "0.5.1"
+  },
+  "baseline": {
+    "module": "zmjknn/moon_binpack",
+    "version": "0.1.1",
+    "license": "Apache-2.0"
+  },
+  "conditions": {
+    "page": "per dataset",
+    "padding": 0,
+    "border_padding": 0,
+    "allow_rotation": false,
+    "auto_grow_pot": false,
+    "heuristic": "MaxRects BestShortSideFit"
+  },
+  "datasets": [
+    {
+      "name": "icons35",
+      "page": [
+        64,
+        64
+      ],
+      "rectangles": 35,
+      "shapes": [
+        "16x16"
+      ],
+      "atlaspatch_pages": 3,
+      "moon_binpack_pages": 3,
+      "moon_binpack_packed": 35,
+      "moon_binpack_unpacked": 0,
+      "area_lower_bound": 3
+    },
+    {
+      "name": "icons90",
+      "page": [
+        64,
+        64
+      ],
+      "rectangles": 90,
+      "shapes": [
+        "16x16"
+      ],
+      "atlaspatch_pages": 6,
+      "moon_binpack_pages": 6,
+      "moon_binpack_packed": 90,
+      "moon_binpack_unpacked": 0,
+      "area_lower_bound": 6
+    },
+    {
+      "name": "mixed40",
+      "page": [
+        256,
+        256
+      ],
+      "rectangles": 40,
+      "shapes": [
+        "12x28",
+        "16x16",
+        "20x20",
+        "24x18",
+        "32x12",
+        "48x8",
+        "6x6",
+        "8x40"
+      ],
+      "atlaspatch_pages": 1,
+      "moon_binpack_pages": 1,
+      "moon_binpack_packed": 40,
+      "moon_binpack_unpacked": 0,
+      "area_lower_bound": 1
+    },
+    {
+      "name": "single_page_fit",
+      "page": [
+        64,
+        64
+      ],
+      "rectangles": 4,
+      "shapes": [
+        "32x32"
+      ],
+      "atlaspatch_pages": 1,
+      "moon_binpack_pages": 1,
+      "moon_binpack_packed": 4,
+      "moon_binpack_unpacked": 0,
+      "area_lower_bound": 1
+    }
+  ],
+  "note": "Page counts only. moon_binpack also offers rotation, four algorithm families, power-of-two growth, extrusion baking and exporters; AtlasPatch also offers locked layouts, a move budget and verified patches. Equal page counts on these inputs do not make the libraries equivalent, and no byte sizes are compared across libraries."
+}

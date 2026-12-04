@@ -14,10 +14,22 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "cli"))
 from atlas_io import load_manifest
-from delta import apply_patch, canonical_layout, create_patch, deliver
+from delta import SeekableSpool, apply_patch, canonical_layout, create_patch, deliver
 
 
 class TransferTests(unittest.TestCase):
+    def test_auto_candidates_read_from_a_bounded_seekable_buffer(self):
+        # zipfile reads fp.seekable on Python 3.9/3.10, while
+        # SpooledTemporaryFile only advertises it from 3.11; the auto policy
+        # must keep working on the oldest Python the README promises.
+        stream = SeekableSpool(max_size=1024)
+        with ZipFile(stream, "w") as archive:
+            archive.writestr("page.json", b"{}")
+        self.assertTrue(stream.seekable())
+        with ZipFile(stream) as archive:
+            self.assertEqual(archive.read("page.json"), b"{}")
+        stream.close()
+
     def assert_same_atlas(self, expected, actual):
         plan = load_manifest(expected)
         self.assertEqual(canonical_layout(load_manifest(actual)), canonical_layout(plan))

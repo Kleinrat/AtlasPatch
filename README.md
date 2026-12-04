@@ -1,12 +1,12 @@
 # AtlasPatch
 
-[Mooncakes 安装与 API](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.0) · [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
+[Mooncakes 安装与 API](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.1) · [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
 
-一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.5.0。MoonBit 核心负责布局、几何校验、坐标差异和补丁矩形规划。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.5.1。MoonBit 核心负责布局、几何校验、坐标差异和补丁矩形规划。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
 
 ## 安装 MoonBit 库
 
-在自己的 MoonBit 工程中运行 `moon add Kleinrat/atlaspatch@0.5.0`，然后在 `moon.pkg` 导入 `"Kleinrat/atlaspatch/src/atlas"`。编译器需要 `moonc 1.0.0-rc1` 或更高版本。库只依赖 MoonBit 标准库，PNG 工具和 Studio 随 GitHub 发行包提供。[最小可运行示例](PACKAGE.md)
+在自己的 MoonBit 工程中运行 `moon add Kleinrat/atlaspatch@0.5.1`，然后在 `moon.pkg` 导入 `"Kleinrat/atlaspatch/src/atlas"`。编译器需要 `moonc 1.0.0-rc1` 或更高版本。库只依赖 MoonBit 标准库，PNG 工具和 Studio 随 GitHub 发行包提供。[最小可运行示例](PACKAGE.md)
 
 从本仓库运行 `sh scripts/verify-registry.sh` 可另建一个临时工程，从 Mooncakes 安装指定版本，并在 JS 和 native 上运行公开接口的测试。该工程位于仓库外，用完会自动清理。
 
@@ -38,8 +38,18 @@ sh scripts/verify.sh
 | 2–3 · 公开历史与核心功能 | 查看[公开提交记录](https://github.com/Kleinrat/AtlasPatch/commits/main/)和[分发版本](https://github.com/Kleinrat/AtlasPatch/releases)。选“跨页合并”，可定位旧图，再回放补丁核对新版。 |
 | 4、6 · 安装、使用与最小示例 | [包使用说明](PACKAGE.md)展示从安装到第一个断言的过程。[独立模块](examples/consumer)演示从公开 API 更新图集。 |
 | 5、7 · 持续集成与测试 | [源码 CI](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)逐阶段检查、构建、测试。核心测试覆盖几何边界，PNG 回放比较逐页 RGBA；随包引擎另用独立几何算法复查。 |
-| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.0)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
+| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.1)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
 | 9 · 许可证与参考来源 | [MIT 许可证](LICENSE)和[第三方来源说明](NOTICE.md)。离线 HTML 内也含随附组件的许可证文本。 |
+
+#### 版本与入口
+
+| 入口 | 版本 | 对“按 ID 识别换色”提供什么 |
+| --- | --- | --- |
+| GitHub 发行 ZIP 内的 Python CLI | v0.5.1 | `diff --details` 返回 `pixel_changed_ids`，列出同尺寸但 RGBA 变化的素材 |
+| Studio | v0.5.1 | 工作台按素材显示“换图”或“移动并换图”，由 `studio/src/atlas.mjs` 的 `difference()` 裁切像素比较得出 |
+| Mooncakes 库 | `Kleinrat/atlaspatch@0.5.1` | 提供布局、布局差异与矩形规划（`pack`、`validate_layout`、`diff_layout`、`diff_placements`、`patch_regions`）。CLI 和 Studio 负责像素比较和补丁打包 |
+
+CLI 与 Studio 可互读 `.atpatch`。v0.5.0 的 Studio 已支持按素材标记换图，当时 Python CLI 提供图页像素变化总量与几何差异。若需在旧版源码上复核 CLI 新字段，首次实现对应提交 `9b89fef`。
 
 ## 离线工作台与样例
 
@@ -89,7 +99,7 @@ python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after -
 | `full` | 将 `shipment/atlas.zip` 解压到新目录即可使用，接收方无需旧版 |
 | `skip` | 继续使用现有版本，传输为 0 B，命令不会创建输出目录 |
 
-随包的局部换图示例用 Pillow 13 测得补丁 3,211 B、整包 4,429 B。两个候选同样大时选整包。PNG 编码器不同可能改变候选字节数。
+随包的局部换图示例用 Pillow 13 测得补丁 3,211 B、整包 4,429 B。两个候选同样大时选整包。PNG 编码器版本会改变候选字节数：同一对样例在本机，Pillow 11.3.0（Python 3.9.6 与 3.12.16 结果相同）得到补丁 3,211 B、整包 4,427 B，Pillow 13.0.0 得到 3,211 B、整包 4,429 B。差异来自完整 ZIP 里重新编码的 `page-0.png`（2,447 B 与 2,449 B，解码后 RGBA 完全相同），布局与逐页回放不变。跨版本验收看实际择小结果和逐页 RGBA/布局一致性，不锁定整包字节数。
 
 ## 生成补丁并在另一份旧图集上回放
 
@@ -103,7 +113,7 @@ python3 cli/atlaspatch.py diff restored studio/examples/after --details
 
 最后一条应报告 `changed_pixels: 0`，同时新增、删除、移位和改尺寸的 ID 列表为空。补丁包含目标清单、变更 PNG 切片和两个 SHA-256 内容指纹。回放时整页逐一处理，透明像素的 RGB 也参与校验；目标布局和页内容通过校验后才发布输出目录。补丁验证的是内容一致性。需要固定生成补丁时，`patch` 默认使用 16 像素网格。传入 `--tile auto` 可逐页选择较小的编码，或用 `8`、`16`、`32`、`full` 指定策略。
 
-在当前源码版中，`diff --details` 还会返回 `pixel_changed_ids`。它按 ID 比较新旧图集中同尺寸素材自身的 RGBA 字节，移动到另一页的素材也能对应起来。仅移动的素材只出现在 `geometry.moved`，移动并换色的素材会出现在两处。新增、删除和改尺寸分别见 `geometry`。例如，按下文命令生成演示素材后运行：
+从 v0.5.1 起，发行版的 `diff --details` 会返回 `pixel_changed_ids`。它按 ID 比较新旧图集中同尺寸素材自身的 RGBA 字节，移动到另一页的素材也能对应起来。仅移动的素材只出现在 `geometry.moved`，移动并换色的素材会出现在两处。新增、删除和改尺寸分别见 `geometry`。例如，按下文命令生成演示素材后运行：
 
 ```sh
 python3 cli/atlaspatch.py diff out/demo/map/old out/demo/map/stable --details
@@ -176,13 +186,26 @@ python examples/make_demo.py out/demo
 | 锁定旧位置 | 6 | 0 | 4,109 B | 17,752 B |
 | 最多搬 2 件 | 3 | 2 | 4,117 B | 17,121 B |
 
-两次都选中补丁。在这组图标上，多传 8 B 就能让新版少占 3 页。基准脚本实际回放了选中的文件，并核对目标布局、逐页 RGBA 字节和 SHA-256。
+两次都选中补丁。这里的 8 B 是 AtlasPatch 两种策略之间的差（4,109 B 与 4,117 B），不是与装箱库的比较：多传 8 B 就能让新版少占 3 页。基准脚本实际回放了选中的文件，并核对目标布局、逐页 RGBA 字节和 SHA-256。
 ```sh
 npm install --prefix out/icon-benchmark --ignore-scripts serve-index@1.9.2
 python3 examples/benchmark_serve_index.py out/icon-benchmark/node_modules/serve-index
 ```
 
-测量记录在 [serve-index-results.json](examples/serve-index-results.json)。随包的合成演示无需第三方图标。搬动按共同 ID 的页码、横坐标或纵坐标变化统计；逐像素比较所有 RGBA 通道，退役页以透明内容参与比较。以上数字只代表对应输入。
+测量记录在 [serve-index-results.json](examples/serve-index-results.json)。随包的合成演示无需第三方图标。搬动按共同 ID 的页码、横坐标或纵坐标变化统计；逐像素比较所有 RGBA 通道，退役页以透明内容参与比较。以上数字只代表对应输入。图标来自 npm 包 `serve-index@1.9.2` 的 `public/icons`；该包 README 注明这些 [Silk](http://www.famfamfam.com/lab/icons/silk/) 图标由 [FAMFAMFAM](http://www.famfamfam.com/) 创作并持有版权。本项目不再分发这些图标，基准运行时从公开包读取。
+
+### 与通用装箱库的静态对照
+
+在相同矩形表、相同页尺寸、`padding=0`、不旋转、关闭 POT 页尺寸增长（仍允许溢出到多页）的条件下，与 Mooncakes 上的 [`moon_binpack@0.1.1`](https://mooncakes.io/docs/zmjknn/moon_binpack@0.1.1) 比较页数：
+
+| 输入 | 页尺寸 | AtlasPatch | moon_binpack | 面积下界 |
+| --- | --- | ---: | ---: | ---: |
+| 35 × 16×16 | 64×64 | 3 | 3 | 3 |
+| 90 × 16×16 | 64×64 | 6 | 6 | 6 |
+| 40 个混合尺寸 | 256×256 | 1 | 1 | 1 |
+| 4 × 32×32 | 64×64 | 1 | 1 | 1 |
+
+复现：`python3 benchmarks/benchmark_binpack.py`，记录与固定条件见 [benchmarks/README.md](benchmarks/README.md)。这四组只比较静态装箱页数：`moon_binpack` 另有旋转、四类算法、POT 自增长与导出器；AtlasPatch 的移动预算和可校验补丁解决“旧图集增量更新”，两者目标不同，页数打平不代表两个库等价。
 
 ## 更新性能
 
@@ -213,7 +236,7 @@ node tests/check_layout.mjs
 python tests/test_pixels.py
 ```
 
-MoonBit 单测覆盖空位复用、非法旧布局、输入校验和退役页。独立 JS 测试用逐像素占用表复查 200 组确定性更新，每组使用 0、1、2、6、64 五档预算，验证无重叠、预算、输入乱序、默认布局和页数单调性。Python 测试逐张裁切核对源素材，并用导出的局部矩形复原更新后的页面。
+MoonBit 单测覆盖空位复用、非法旧布局、输入校验和退役页。独立 JS 测试用逐像素占用表复查 200 组确定性更新，每组使用 0、1、2、6、64 五档预算，验证无重叠、预算、输入乱序、默认布局和页数单调性。Python 测试逐张裁切核对源素材，并用导出的局部矩形复原更新后的页面。CI 用 Python 3.12 与最低承诺的 Python 3.9 各跑一次完整 `verify.sh`，两边都必须通过；两个作业都另跑一次 `deliver` 冒烟。
 
 ## 项目结构
 

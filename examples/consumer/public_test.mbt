@@ -19,6 +19,21 @@ test "independent consumer updates atlas through the public API" {
 }
 
 ///|
+test "a pixel-only update leaves the MoonBit layout diff empty" {
+  let before : @atlas.Layout = {
+    width: 8,
+    height: 8,
+    pages: 1,
+    placements: [{ id: "gem", page: 0, x: 1, y: 1, w: 2, h: 2 }],
+  }
+  let after : @atlas.Layout = { ..before }
+  let changes = @atlas.diff_layout(before, after).unwrap()
+  assert_true(changes.retained == 1)
+  assert_true(changes.added.is_empty() && changes.removed.is_empty())
+  assert_true(changes.moved.is_empty() && changes.resized.is_empty())
+}
+
+///|
 test "consumer can invalidate only changed atlas coordinates" {
   let first = @atlas.pack(8, 8, [{ id: "old", w: 2, h: 2, }], None).unwrap()
   let next = @atlas.pack(8, 8, [{ id: "new", w: 2, h: 2, }], Some(first)).unwrap()

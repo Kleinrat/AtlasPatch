@@ -46,6 +46,19 @@ def write_entry(archive, name, data):
 TILES = (8, 16, 32)
 
 
+class SeekableSpool(SpooledTemporaryFile):
+    """Bounded candidate buffer that always reports itself as seekable.
+
+    zipfile opens a member through ``_SharedFile``, which reads ``fp.seekable``
+    on Python 3.9 and 3.10; ``SpooledTemporaryFile`` only gained that method in
+    3.11. The buffer still keeps at most ``max_size`` bytes in memory and spills
+    the rest to a temporary file, so candidate selection stays bounded.
+    """
+
+    def seekable(self):
+        return True
+
+
 def png_bytes(image):
     stream = BytesIO()
     image.save(stream, format="PNG")
@@ -88,7 +101,7 @@ def select_page(archive, page, before, after, policy, whole_png, request):
             if boxes in seen:
                 continue
             seen.add(boxes)
-            stream = candidates.enter_context(SpooledTemporaryFile(max_size=1024*1024))
+            stream = candidates.enter_context(SeekableSpool(max_size=1024*1024))
             with ZipFile(stream, "w") as candidate:
                 record = write_rectangles(candidate, page, after, boxes, whole_png)
                 write_entry(candidate, "page.json", compact_json(record))

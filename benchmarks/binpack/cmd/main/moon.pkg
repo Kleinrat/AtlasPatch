@@ -1,0 +1,7 @@
+import {
+  "zmjknn/moon_binpack",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+
+pkgtype(kind: "executable")

@@ -4,5 +4,6 @@
 /tests/
 /scripts/
 /out/
+/benchmarks/
 /requirements.txt
 /README.md
