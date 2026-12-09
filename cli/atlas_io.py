@@ -16,7 +16,7 @@ ENGINE = Path(__file__).with_name("layout.mjs")
 def engine_request(command, request):
     node = os.environ.get("ATLASPATCH_NODE", "node")
     result = subprocess.run([node, str(ENGINE), command], input=json.dumps(request),
-                            capture_output=True, text=True, check=True)
+                            capture_output=True, encoding="utf-8", check=True)
     return engine_result(result.stdout)
 
 
@@ -94,11 +94,28 @@ def new_directory(dest):
             shutil.rmtree(tmp)
 
 
+def read_rgba(stream, size):
+    stream.seek(24)  # PNG IHDR bit depth, before Pillow converts to its image mode.
+    bit_depth = int.from_bytes(stream.read(1), "big")
+    stream.seek(0)
+    with Image.open(stream) as image:
+        if image.format != "PNG" or image.size != size or getattr(image, "n_frames", 1) != 1:
+            raise ValueError(f"expected a single-frame PNG of size {size}")
+        # Pillow clips 16-bit grayscale and truncates 16-bit RGB. A grayscale
+        # transparency key below 8 bits also needs scaling along with the color.
+        gray_key = bit_depth in (1, 2, 4) and image.mode != "P" and "transparency" in image.info
+        if bit_depth == 16 or gray_key:
+            stream.seek(0)
+            node = os.environ.get("ATLASPATCH_NODE", "node")
+            pixels = subprocess.check_output([node, str(ENGINE.with_name("decode_png.mjs"))],
+                                             input=stream.read())
+            return Image.frombytes("RGBA", size, pixels)
+        return image.convert("RGBA")
+
+
 def read_page(folder, plan, index):
     size = (plan["width"], plan["height"])
     if index >= plan["pages"]:
         return Image.new("RGBA", size)
-    with Image.open(folder / f"page-{index}.png") as image:
-        if image.format != "PNG" or image.size != size or getattr(image, "n_frames", 1) != 1:
-            raise ValueError("expected a single PNG page matching the manifest dimensions")
-        return image.convert("RGBA")
+    with (folder / f"page-{index}.png").open("rb") as stream:
+        return read_rgba(stream, size)

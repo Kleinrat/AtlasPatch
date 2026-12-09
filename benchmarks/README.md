@@ -14,6 +14,7 @@
 复现：
 
 ```sh
+moon update
 python3 benchmarks/benchmark_binpack.py
 python3 benchmarks/benchmark_binpack.py --json benchmarks/binpack-results.json
 ```

@@ -10,9 +10,8 @@ import shutil
 from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from zipfile import BadZipFile, ZipFile, ZipInfo
 
-from PIL import Image
 from atlas_io import FORMAT as ATLAS_FORMAT
-from atlas_io import decode_json, diff_layout, engine_session, load_manifest, new_directory, read_page, write_manifest
+from atlas_io import decode_json, diff_layout, engine_session, load_manifest, new_directory, read_page, read_rgba, write_manifest
 from pixels import changed_mask, patches
 
 FORMAT = "atlaspatch-delta/1"
@@ -235,10 +234,8 @@ def apply_patch(old_dir, patch, dest):
                     if page >= new["pages"]:
                         continue
                     for rect in pages.get(page, []):
-                        with archive.open(rect["file"]) as file, Image.open(file) as image:
-                            if image.format != "PNG" or image.size != (rect["w"], rect["h"]) or getattr(image, "n_frames", 1) != 1:
-                                raise ValueError("patch image size or format differs from manifest")
-                            canvas.paste(image.convert("RGBA"), (rect["x"], rect["y"]))
+                        with archive.open(rect["file"]) as file:
+                            canvas.paste(read_rgba(file, (rect["w"], rect["h"])), (rect["x"], rect["y"]))
                     output_hashes.append(digest(canvas.tobytes()))
                     canvas.save(tmp / f"page-{page}.png")
                 if identity(old, old_hashes) != meta["base"]:

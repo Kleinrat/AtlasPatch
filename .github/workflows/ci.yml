@@ -75,9 +75,30 @@ jobs:
       - name: Deliver the bundled sample with the Python CLI
         run: python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after
 
+  verify-windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '0'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Pillow
+        run: python -m pip install -r requirements.txt
+      - name: Build the offline Studio
+        run: python studio/build.py
+      - name: Pack PNGs and verify pixel updates
+        run: python tests/test_pixels.py
+      - name: Replay patches across Python and Studio
+        run: python tests/test_delta.py
+
   publish-studio:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [verify, verify-python39]
+    needs: [verify, verify-python39, verify-windows]
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -1,6 +1,6 @@
 name = "Kleinrat/atlaspatch"
 
-version = "0.5.1"
+version = "0.5.2"
 
 description = "Incremental sprite atlas packing, geometry comparison and patch region planning"
 

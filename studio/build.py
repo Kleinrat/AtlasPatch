@@ -3,6 +3,7 @@ import argparse
 import base64
 from pathlib import Path
 import re
+import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
@@ -30,22 +31,23 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "AtlasPatch-Studio.html")
     args = parser.parse_args()
     engine = base64.b64encode(read_engine(args.atlaspatch)).decode("ascii")
-    bundles = "\n".join("<script>\n" + escape_js((ROOT/"vendor"/f).read_text()) + "\n</script>"
+    bundles = "\n".join("<script>\n" + escape_js((ROOT/"vendor"/f).read_text(encoding="utf-8")) + "\n</script>"
                         for f in ["pngjs.cjs", "jszip.cjs"])
-    source = "\n".join((ROOT/p).read_text() for p in ["src/atlas.mjs", "src/samples.mjs", "web/studio.mjs"])
-    version = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"$', (ROOT.parent/"moon.mod").read_text(), re.MULTILINE)
+    source = "\n".join((ROOT/p).read_text(encoding="utf-8") for p in ["src/atlas.mjs", "src/samples.mjs", "web/studio.mjs"])
+    version = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"$', (ROOT.parent/"moon.mod").read_text(encoding="utf-8"), re.MULTILINE)
     if version is None:
         raise ValueError("Expected a semantic version in moon.mod")
-    template = (ROOT/"web/index.template.html").read_text()
+    template = (ROOT/"web/index.template.html").read_text(encoding="utf-8")
     html = template.replace("<!--VERSION-->", version[1]).replace("<!--BUNDLES-->", bundles)
-    notices = "\n\n".join(f.name+"\n"+f.read_text() for f in sorted((ROOT/"vendor").glob("*-LICENSE")))
-    notices += "\n"+(ROOT.parent/"LICENSE").read_text()
+    notices = "\n\n".join(f.name+"\n"+f.read_text(encoding="utf-8") for f in sorted((ROOT/"vendor").glob("*-LICENSE")))
+    notices += "\n"+(ROOT.parent/"LICENSE").read_text(encoding="utf-8")
     for f in sorted((ROOT.parent/"licenses").glob("*")):
-        notices += "\n"+f.name+"\n"+f.read_text()
+        notices += "\n"+f.name+"\n"+f.read_text(encoding="utf-8")
     html = html.replace("</body>", '<script type="text/plain" id="third-party-notices">'+escape_js(notices)+'</script></body>')
     html = html.replace("/*APP*/", 'const EMBEDDED_ENGINE="'+engine+'";\n'+escape_js(source))
-    args.output.write_text(html)
+    args.output.write_bytes(html.encode("utf-8"))
     print(f"{args.output} ({args.output.stat().st_size} bytes)")
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

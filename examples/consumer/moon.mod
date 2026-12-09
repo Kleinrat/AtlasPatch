@@ -1,7 +1,7 @@
 name = "example/atlas-consumer"
 
-version = "0.5.0"
+version = "0.5.2"
 
 import {
-  "Kleinrat/atlaspatch@0.5.0",
+  "Kleinrat/atlaspatch@0.5.2",
 }

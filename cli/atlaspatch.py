@@ -8,10 +8,16 @@ from pathlib import Path
 import subprocess
 import sys
 
-from PIL import Image
-from pixels import changed_mask, patches
-from atlas_io import layout, diff_layout, engine_session, load_manifest, read_page, write_manifest, new_directory
-from delta import create_patch, apply_patch, deliver
+try:
+    from PIL import Image
+except ModuleNotFoundError as exc:
+    if __name__ != "__main__" or exc.name != "PIL":
+        raise
+    Image = None
+else:
+    from pixels import changed_mask, patches
+    from atlas_io import layout, diff_layout, engine_session, load_manifest, read_page, read_rgba, write_manifest, new_directory
+    from delta import create_patch, apply_patch, deliver
 
 def get_assets(folder):
     if not folder.is_dir():
@@ -47,10 +53,8 @@ def bake(assets, dest, page=None, previous=None, move_budget=0):
         for index, placements in enumerate(by_page):
             canvas = Image.new("RGBA", page)
             for p in placements:
-                with Image.open(files[p["id"]]) as source:
-                    if source.size != (p["w"], p["h"]):
-                        raise ValueError(f"source size changed while packing: {p['id']}")
-                    canvas.paste(source.convert("RGBA"), (p["x"], p["y"]))
+                with files[p["id"]].open("rb") as stream:
+                    canvas.paste(read_rgba(stream, (p["w"], p["h"])), (p["x"], p["y"]))
             canvas.save(temporary / f"page-{index}.png")
         write_manifest(temporary, plan)
     return plan
@@ -151,22 +155,26 @@ def main():
     apply.add_argument("patch", type=Path)
     apply.add_argument("output", type=Path)
     args = parser.parse_args()
+    if Image is None:
+        parser.error("Pillow is required. From the project root, run: python -m pip install -r requirements.txt")
+    ascii_json = (sys.stdout.encoding or "").lower() != "utf-8"
     if args.command == "pack":
         previous = load_manifest(args.previous) if args.previous else None
         plan = bake(args.assets, args.output, args.page, previous, args.move_budget)
         print(f"{len(plan['placements'])} sprites, {plan['pages']} pages -> {args.output}")
     elif args.command == "patch":
         tile = int(args.tile) if args.tile.isdigit() else args.tile
-        print(json.dumps(create_patch(args.old, args.new, args.output, tile), ensure_ascii=False))
+        print(json.dumps(create_patch(args.old, args.new, args.output, tile), ensure_ascii=ascii_json))
     elif args.command == "deliver":
-        print(json.dumps(deliver(args.old, args.new, args.output), ensure_ascii=False))
+        print(json.dumps(deliver(args.old, args.new, args.output), ensure_ascii=ascii_json))
     elif args.command == "apply":
-        print(json.dumps(apply_patch(args.old, args.patch, args.output), ensure_ascii=False))
+        print(json.dumps(apply_patch(args.old, args.patch, args.output), ensure_ascii=ascii_json))
     else:
-        print(json.dumps(compare(args.old, args.new, args.rectangles, args.details), ensure_ascii=False, indent=2))
+        print(json.dumps(compare(args.old, args.new, args.rectangles, args.details), ensure_ascii=ascii_json, indent=2))
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     try:
         main()
     except (OSError, ValueError, subprocess.SubprocessError) as exc:

@@ -1,4 +1,7 @@
 """Verify atlas crops, real RGBA deltas, and reconstruction using reported regions."""
+import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -13,6 +16,39 @@ from pixels import changed_mask, patches
 
 
 class RasterChecks(unittest.TestCase):
+    def test_unicode_ids_with_ascii_pipes(self):
+        root = Path(__file__).resolve().parents[1]
+        env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONIOENCODING="ascii",
+                   PYTHONCOERCECLOCALE="0")
+        name = "宝石.png"
+        # Feed an ID independently of the platform's filesystem encoding.
+        probe = ("from atlas_io import layout\n"
+                 f"name = {ascii(name)}\n"
+                 "plan = layout(4, 4, [dict(id=name, w=1, h=1)], None)\n"
+                 "assert plan['placements'][0]['id'] == name\n")
+        subprocess.run([sys.executable, "-c", probe], cwd=root / "cli", env=env, check=True)
+        with tempfile.TemporaryDirectory() as folder:
+            old, new = Path(folder) / "old", Path(folder) / "new"
+            for dest, color in [(old, "blue"), (new, "red")]:
+                dest.mkdir()
+                write_manifest(dest, dict(width=1, height=1, pages=1, placements=[
+                    dict(id=name, page=0, x=0, y=0, w=1, h=1)]))
+                Image.new("RGBA", (1, 1), color).save(dest / "page-0.png")
+            result = subprocess.check_output(
+                [sys.executable, str(root / "cli/atlaspatch.py"), "diff", old, new, "--details"],
+                env=env)
+            self.assertEqual(json.loads(result)["pixel_changed_ids"], [name])
+
+    def test_offline_html_build_uses_utf8_under_ascii_locale(self):
+        build = Path(__file__).resolve().parents[1] / "studio/build.py"
+        env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONIOENCODING="ascii",
+                   PYTHONCOERCECLOCALE="0")
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "studio.html"
+            subprocess.run([sys.executable, str(build), "--output", target], env=env,
+                           stdout=subprocess.PIPE, check=True)
+            self.assertIn("回放并校验", target.read_text(encoding="utf-8"))
+
     def test_details_tracks_sprite_pixels_by_id_across_pages(self):
         # Swap two sprites across pages; only one changes its RGBA content.
         red, blue, green = (255, 0, 0, 255), (0, 0, 255, 255), (0, 255, 0, 255)

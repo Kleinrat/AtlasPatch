@@ -37,6 +37,16 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
   function blank(w,h) {return {width:w,height:h,data:new Uint8Array(w*h*4)};}
   function decode(bytes) {
     const p=PNG.sync.read(BufferType.from(bytes));
+    // pngjs clears all channels for a grayscale/RGB tRNS key. The key
+    // supplies the original color, including under zero alpha.
+    if(p.transColor){
+      const maxSample=2**p.depth-1;
+      const key=p.transColor.map(value=>Math.round(value*255/maxSample));
+      for(let i=0;i<p.data.length;i+=4){
+        if(p.data[i+3]!==0)continue;
+        p.data[i]=key[0];p.data[i+1]=key[1]??key[0];p.data[i+2]=key[2]??key[0];
+      }
+    }
     return {width:p.width,height:p.height,data:new Uint8Array(p.data)};
   }
   function encode(p) {

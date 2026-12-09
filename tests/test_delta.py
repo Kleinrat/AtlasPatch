@@ -14,6 +14,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "cli"))
 from atlas_io import load_manifest
+from atlaspatch import bake
 from delta import SeekableSpool, apply_patch, canonical_layout, create_patch, deliver
 
 
@@ -89,6 +90,51 @@ class TransferTests(unittest.TestCase):
                             self.assertLessEqual(patch["bytes"], candidate["bytes"])
             self.assertEqual(modes, {"patch", "full", "skip"})
             subprocess.run([*helper, "verify", tmp], check=True)
+
+    def test_single_frame_png_color_modes_across_hosts(self):
+        # Each expected pixel is specified independently of either PNG decoder.
+        swatches = [
+            (Image.new("RGBA", (1, 1), (93, 5, 122, 0)), {}, (93, 5, 122, 0)),
+            (Image.new("RGB", (1, 1), (120, 7, 108)), {"transparency": (120, 7, 108)}, (120, 7, 108, 0)),
+            (Image.new("L", (1, 1), 173), {"transparency": 173}, (173, 173, 173, 0)),
+            (Image.frombytes("I;16", (1, 1), b"\x00\x80"), {}, (128, 128, 128, 255)),
+        ]
+        node = os.environ.get("ATLASPATCH_NODE", "node")
+        studio = [node, str(ROOT / "studio/cli/atlas-delta.mjs")]
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw, external, target = root / "原图", root / "external", root / "target"
+            for folder in (raw, external, target):
+                folder.mkdir()
+            placements = []
+            colors = {}
+            for i, (image, kwargs, expected) in enumerate(swatches):
+                name = f"图标 {i}.png"
+                colors[name] = expected
+                placements.append(dict(id=name, page=i, x=0, y=0, w=1, h=1))
+                image.save(raw / name, **kwargs)
+                shutil.copy(raw / name, external / f"page-{i}.png")
+                Image.new("RGBA", (1, 1), expected).save(target / f"page-{i}.png")
+            manifest = dict(format="atlaspatch/1", layout=dict(width=1, height=1, pages=len(swatches),
+                                                                placements=placements))
+            for folder in (external, target):
+                (folder / "atlas.json").write_text(json.dumps(manifest))
+
+            baked = root / "baked"
+            plan = bake(raw, baked, page=(1, 1))
+            for p in plan["placements"]:
+                with Image.open(baked / f"page-{p['page']}.png") as image:
+                    self.assertEqual(image.getpixel((0, 0)), colors[p["id"]])
+
+            # A metadata-only update preserves all source pixels through replay.
+            manifest["layout"]["placements"][0]["id"] = "重命名.png"
+            (target / "atlas.json").write_text(json.dumps(manifest))
+            pyfile, jsfile = root / "py.atpatch", root / "js.atpatch"
+            create_patch(external, target, pyfile, tile="auto")
+            subprocess.run([*studio, "verify", external, pyfile, target], check=True)
+            subprocess.run([*studio, "create", external, target, jsfile], check=True, capture_output=True)
+            apply_patch(external, jsfile, root / "replayed")
+            self.assert_same_atlas(target, root / "replayed")
 
     def test_delivery_cli_metadata_only_change_and_existing_output(self):
         old = ROOT / "studio/examples/before"
