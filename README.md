@@ -1,20 +1,20 @@
 # AtlasPatch
 
-[Mooncakes 安装与 API](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.2) · [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
+[Mooncakes 安装与 API](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.3) · [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
 
-一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.5.2。MoonBit 核心负责布局、几何校验、坐标差异和补丁矩形规划。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。当前版本为 0.5.3。MoonBit 核心负责布局、几何校验、坐标差异和补丁矩形规划。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
 
 ## 安装 MoonBit 库
 
-在自己的 MoonBit 工程中运行 `moon add Kleinrat/atlaspatch@0.5.2`，然后在 `moon.pkg` 导入 `"Kleinrat/atlaspatch/src/atlas"`。编译器需要 `moonc 1.0.0-rc1` 或更高版本。库只依赖 MoonBit 标准库，PNG 工具和 Studio 随 GitHub 发行包提供。[最小可运行示例](PACKAGE.md)
+在自己的 MoonBit 工程中运行 `moon add Kleinrat/atlaspatch@0.5.3`，然后在 `moon.pkg` 导入 `"Kleinrat/atlaspatch/src/atlas"`。编译器需要 `moonc 1.0.0-rc1` 或更高版本。库只依赖 MoonBit 标准库，PNG 工具和 Studio 随 GitHub 发行包提供。[最小可运行示例](PACKAGE.md)
 
 从本仓库运行 `sh scripts/verify-registry.sh` 可另建一个临时工程，从 Mooncakes 安装指定版本，并在 JS 和 native 上运行公开接口的测试。该工程位于仓库外，用完会自动清理。
 
 ## 从这里验证项目
 
-首次试用可直接[打开跨页合并样例](https://kleinrat.github.io/AtlasPatch/?scene=merge&sprite=items%2Fgem-21.png)，点击宝石的旧版、新版位置，再点“回放并校验”。成功时会显示“布局和全部 1 页 RGBA 与新版一致”。网络不稳定时，可预先从 [v0.5.2 的 Assets](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.5.2) 下载 `AtlasPatch-Studio-0.5.2.html`，用桌面浏览器直接打开，在“跨页合并”中搜索 `gem-21.png`。两种方式都无需安装开发工具。
+首次试用可直接[打开跨页合并样例](https://kleinrat.github.io/AtlasPatch/?scene=merge&sprite=items%2Fgem-21.png)，点击宝石的旧版、新版位置，再点“回放并校验”。成功时会显示“布局和全部 1 页 RGBA 与新版一致”。网络不稳定时，可预先从 [v0.5.3 的 Assets](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.5.3) 下载 `AtlasPatch-Studio-0.5.3.html`，用桌面浏览器直接打开，在“跨页合并”中搜索 `gem-21.png`。两种方式都无需安装开发工具。
 
-要运行下文的终端验收，请从同一页下载 `AtlasPatch-0.5.2.zip` 并解压，在含有 `moon.mod` 的目录运行命令。GitHub 自动生成的 `Source code` 压缩包需要先运行 `python3 studio/build.py` 才会生成离线 HTML。
+要运行下文的终端验收，请从同一页下载 `AtlasPatch-0.5.3.zip` 并解压，在含有 `moon.mod` 的目录运行命令。GitHub 自动生成的 `Source code` 压缩包需要先运行 `python3 studio/build.py` 才会生成离线 HTML。
 
 地图和游戏常把许多小图合成一张纹理。更新两件道具时，重新排布整个背包会改变大量坐标，锁定所有旧坐标又可能多占一张纹理。AtlasPatch 把这个取舍交给使用者：给出允许移动的旧素材数量，由 MoonBit 库返回新布局。PNG 命令行是这个库的一个使用方。
 
@@ -42,16 +42,16 @@ sh scripts/verify.sh
 | 2–3 · 公开历史与核心功能 | 查看[公开提交记录](https://github.com/Kleinrat/AtlasPatch/commits/main/)和[分发版本](https://github.com/Kleinrat/AtlasPatch/releases)。选“跨页合并”，可定位旧图，再回放补丁核对新版。 |
 | 4、6 · 安装、使用与最小示例 | [包使用说明](PACKAGE.md)展示从安装到第一个断言的过程。[独立模块](examples/consumer)演示从公开 API 更新图集。 |
 | 5、7 · 持续集成与测试 | [源码 CI](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)逐阶段检查、构建、测试。核心测试覆盖几何边界，PNG 回放比较逐页 RGBA；随包引擎另用独立几何算法复查。 |
-| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.2)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
+| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.5.3)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
 | 9 · 许可证与参考来源 | [MIT 许可证](LICENSE)和[第三方来源说明](NOTICE.md)。离线 HTML 内也含随附组件的许可证文本。 |
 
 #### 版本与入口
 
 | 入口 | 版本 | 对“按 ID 识别换色”提供什么 |
 | --- | --- | --- |
-| GitHub 发行 ZIP 内的 Python CLI | v0.5.2 | `diff --details` 返回 `pixel_changed_ids`，列出同尺寸但 RGBA 变化的素材 |
-| Studio | v0.5.2 | 工作台按素材显示“换图”或“移动并换图”，由 `studio/src/atlas.mjs` 的 `difference()` 裁切像素比较得出 |
-| Mooncakes 库 | `Kleinrat/atlaspatch@0.5.2` | 提供布局、布局差异与矩形规划（`pack`、`validate_layout`、`diff_layout`、`diff_placements`、`patch_regions`）。CLI 和 Studio 负责像素比较和补丁打包 |
+| GitHub 发行 ZIP 内的 Python CLI | v0.5.3 | `diff --details` 返回 `pixel_changed_ids`，列出同尺寸但 RGBA 变化的素材 |
+| Studio | v0.5.3 | 工作台按素材显示“换图”或“移动并换图”，由 `studio/src/atlas.mjs` 的 `difference()` 裁切像素比较得出 |
+| Mooncakes 库 | `Kleinrat/atlaspatch@0.5.3` | 提供布局、布局差异与矩形规划（`pack`、`validate_layout`、`diff_layout`、`diff_placements`、`patch_regions`）。CLI 和 Studio 负责像素比较和补丁打包 |
 
 CLI 与 Studio 可互读 `.atpatch`。v0.5.0 的 Studio 已支持按素材标记换图，当时 Python CLI 提供图页像素变化总量与几何差异。若需在旧版源码上复核 CLI 新字段，首次实现对应提交 `9b89fef`。
 
@@ -264,3 +264,5 @@ MoonBit 单测覆盖空位复用、非法旧布局、输入校验和退役页。
 许可证和依赖来源见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
 发布维护者可在 Git 克隆中执行 `python3 scripts/package.py out/release`，从当前提交生成源码 ZIP、独立 HTML 和 SHA-256 校验文件。
+
+Mooncakes 发布使用 `sh scripts/publish-mooncakes.sh`。脚本从当前提交创建临时模块，将面向库使用者的 `PACKAGE.md` 作为包首页的 `README.md`。追加 `--dry-run` 可先校验发布内容。

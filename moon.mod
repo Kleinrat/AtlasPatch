@@ -1,12 +1,12 @@
 name = "Kleinrat/atlaspatch"
 
-version = "0.5.2"
+version = "0.5.3"
 
 description = "Incremental sprite atlas packing, geometry comparison and patch region planning"
 
 license = "MIT"
 
-readme = "PACKAGE.md"
+readme = "README.md"
 
 repository = "https://github.com/Kleinrat/AtlasPatch"
 

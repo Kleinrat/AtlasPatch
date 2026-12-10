@@ -6,7 +6,7 @@ AtlasPatch 的布局、PNG 适配、演示素材和测试在此项目中实现�
 
 Studio 内附 pngjs 7.0.0、JSZip 3.10.1 的离线发行文件。依赖的版权及许可文本随附于 studio/vendor，HTML 构建也会嵌入这些文本及 MoonBit 标准库声明。
 
-Mooncakes 分发包包含 MoonBit 源码、公开接口、测试与包使用说明。GitHub 的完整发行包还包含上述命令行、Studio 和离线示例。Studio 的 pngjs.cjs 与 pngjs@7.0.0 发布的 browser.js 逐字节相同。其浏览器兼容组件与 Browserify 运行时代码的许可证随完整发行包提供，上游版本见 [pngjs 7.0.0 构建锁文件](https://github.com/pngjs/pngjs/blob/f1c25f943efa/yarn.lock)。[随包第三方许可证](https://github.com/Kleinrat/AtlasPatch/tree/v0.5.2/studio/vendor)
+Mooncakes 分发包包含 MoonBit 源码、公开接口、测试与包使用说明。GitHub 的完整发行包还包含上述命令行、Studio 和离线示例。Studio 的 pngjs.cjs 与 pngjs@7.0.0 发布的 browser.js 逐字节相同。其浏览器兼容组件与 Browserify 运行时代码的许可证随完整发行包提供，上游版本见 [pngjs 7.0.0 构建锁文件](https://github.com/pngjs/pngjs/blob/f1c25f943efa/yarn.lock)。[随包第三方许可证](https://github.com/Kleinrat/AtlasPatch/tree/v0.5.3/studio/vendor)
 
 ## serve-index 基准图标
 

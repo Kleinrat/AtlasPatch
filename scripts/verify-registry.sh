@@ -12,7 +12,7 @@ echo 'version = "0.1.0"' >> moon.mod
 moon add "Kleinrat/atlaspatch@$version"
 installed=.mooncakes/Kleinrat/atlaspatch
 grep -Fqx "version = \"$version\"" "$installed/moon.mod"
-grep -Fqx "moon add Kleinrat/atlaspatch@$version" "$installed/PACKAGE.md"
+grep -Fqx "moon add Kleinrat/atlaspatch@$version" "$installed/README.md"
 
 # Copy both MoonBit snippets as a reader would, including the documented import.
 write_quickstart() {
@@ -29,8 +29,8 @@ write_quickstart() {
   test -s quickstart_test.mbt
 }
 
-write_quickstart "$installed/PACKAGE.md"
-cmp "$installed/PACKAGE.md" "$root/PACKAGE.md"
+write_quickstart "$installed/README.md"
+cmp "$installed/README.md" "$root/PACKAGE.md"
 moon test --target js --deny-warn
 moon test --target native --deny-warn
 
