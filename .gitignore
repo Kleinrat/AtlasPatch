@@ -3,5 +3,6 @@ _build/
 __pycache__/
 out/
 studio/AtlasPatch-Studio.html
+studio/AtlasPatch-Arcade.html
 examples/consumer/pkg.generated.mbti
 benchmarks/**/pkg.generated.mbti

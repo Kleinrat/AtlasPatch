@@ -324,6 +324,9 @@ fn compact(
       }
     }
   }
+  if fit_exact_cover(stable, ordered, anchors, min_pages, stats) is Some(plan) {
+    consider(plan, "exact_cover")
+  }
   // Up to nine items all release sets and all smaller page targets are
   // covered, unless a search was interrupted. The sparse cutoff covers N.
   finish(

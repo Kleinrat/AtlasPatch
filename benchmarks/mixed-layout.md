@@ -10,21 +10,21 @@
 node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json > /tmp/atlaspatch-current-results.json
 ```
 
-`--check` 按引擎文件的 SHA-256 找到对应记录，逐项核对。要测一个新编译的引擎，省略 `--check` 即可生成新报告。双引擎模式的第一列是基线，第二列是待测引擎，从 [v0.5.3 发行附件](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.5.3) 解压旧引擎即可复现两列结果。
+`--check` 按引擎文件的 SHA-256 找到对应记录，逐项核对。要测一个新编译的引擎，省略 `--check` 即可生成新报告。双引擎模式的第一列是基线，第二列是待测引擎，从 [v0.6.0 发行附件](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.6.0) 解压旧引擎即可复现两列结果。
 
 ```sh
-curl -fL https://github.com/Kleinrat/AtlasPatch/releases/download/v0.5.3/AtlasPatch-0.5.3.zip -o /tmp/AtlasPatch-0.5.3.zip
-unzip -p /tmp/AtlasPatch-0.5.3.zip AtlasPatch-0.5.3/cli/engine.mjs > /tmp/atlaspatch-053.mjs
-node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json /tmp/atlaspatch-053.mjs cli/engine.mjs > /tmp/atlaspatch-comparison.json
+curl -fL https://github.com/Kleinrat/AtlasPatch/releases/download/v0.6.0/AtlasPatch-0.6.0.zip -o /tmp/AtlasPatch-0.6.0.zip
+unzip -p /tmp/AtlasPatch-0.6.0.zip AtlasPatch-0.6.0/cli/engine.mjs > /tmp/atlaspatch-060.mjs
+node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json /tmp/atlaspatch-060.mjs cli/engine.mjs > /tmp/atlaspatch-comparison.json
 ```
 
-脚本在素材摘要不符、图形越界或相交、素材 ID 或尺寸不符、移动超预算、回放不符以及指定的对照记录不符时均以非零状态退出。JSON 中的引擎列按命令行顺序排列。记录中的基线是 v0.5.3 发行包内的 cli/engine.mjs，SHA-256 为 `fdf0db2bb54a85a1e3b2fff2a861bc0f461c97f2a6ef85133ea197c8452a7f4c`。
+脚本在素材摘要不符、图形越界或相交、素材 ID 或尺寸不符、移动超预算、回放不符以及指定的对照记录不符时均以非零状态退出。JSON 中的引擎列按命令行顺序排列。记录中的基线是 v0.6.0 发行包内的 cli/engine.mjs，SHA-256 为 `360f0a9efe0f32fe87f867cd7bc57bb104fd28de1a6fb3c74f8c7beca781be54`。
 
 ## 高密度合成输入
 
 旧版是一张 128 × 128 页，含四张 64 × 64 方图。保留左上角，其余三块随机切分成矩形。每件新图保留完整大小或者宽高各减 2 像素。生成器同时给出合法的一页布局，旧图移动数为零。脚本用独立的矩形相交检测核对每份可行布局及引擎返回的所有坐标。
 
-每个种子在 12 和 16 件两档各做 600 次试验，每档由两种留白各占 300 次。按原诊断顺序消耗 5 至 10 件输入的随机数，以保留完全相同的 12 和 16 件样本。种子 377213 曾用于选择附加排法，172813 在当时作为换种子验证。另按本轮复验日期预先选定 20261212，单列 1,200 次新的验证。这些定向构造可能出现相同几何，频数只适用于本组输入。
+每个种子在 12 和 16 件两档各做 600 次试验，每档由两种留白各占 300 次。按原诊断顺序消耗 5 至 10 件输入的随机数，以保留完全相同的 12 和 16 件样本。种子 377213 曾用于选择附加排法，172813 在当时作为换种子验证。20261212 是 v0.6.0 复验时预选的第三个种子。这些定向构造可能出现相同几何，频数只适用于本组输入。
 
 另用一张 128 × 160 页检查固定图标带。把底部图标分割成不同件数，上部可用形状相同。更新后总数为 32、33、37 件，每组均附零移动的一页可行布局。
 
@@ -32,11 +32,11 @@ node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json /t
 
 | 种子 | 12 件，基线 | 12 件，更新后 | 16 件，基线 | 16 件，更新后 |
 | --- | ---: | ---: | ---: | ---: |
-| 377213，选策略样本 | 239 | 15 | 317 | 30 |
-| 172813，历史复测 | 263 | 20 | 295 | 32 |
-| 20261212，本轮新种子 | 272 | 25 | 306 | 23 |
+| 377213，选策略样本 | 15 | 6 | 30 | 6 |
+| 172813，历史复测 | 20 | 7 | 32 | 3 |
+| 20261212，第三个种子 | 25 | 8 | 23 | 7 |
 
-3,600 次合成更新中，1,547 次少用一页，未观察到页数增加。更新后的引擎仍有 145 次使用多页。32、33、37 件图标带的基线结果均为 2 页，更新后均为 1 页，所有结果都保留了旧图坐标。
+3,600 次合成更新中，108 次少用一页，其余页数相同。多用页的次数从 145 降至 37。其中，1,800 个恰好铺满的输入从 109 降至 1，另 1,800 个留缝输入仍有 36 个。32、33、37 件图标带在两版均为一页，保留所有旧图坐标。
 
 ## Kenney 原始游戏素材
 
@@ -62,12 +62,12 @@ side = 8 × ceil(sqrt(max(oldArea, newArea) / 0.85) / 8)
 
 | 更新后的件数 | 基线页数 | 更新后页数 | 基线搬动 | 更新后搬动 |
 | ---: | ---: | ---: | ---: | ---: |
-| 12 | 140 | 137 | 25 | 25 |
-| 16 | 118 | 112 | 24 | 22 |
-| 32 | 103 | 103 | 28 | 20 |
-| 33 | 100 | 99 | 30 | 19 |
-| 合计 | 461 | 451 | 107 | 86 |
+| 12 | 137 | 137 | 25 | 25 |
+| 16 | 112 | 112 | 22 | 22 |
+| 32 | 103 | 103 | 20 | 20 |
+| 33 | 99 | 99 | 19 | 19 |
+| 合计 | 451 | 451 | 86 | 86 |
 
-376 次更新中，10 次少用一页，366 次页数相同。事先选定的 12 个回放样本在两个引擎下合计均为 14 页，搬动从 4 次降为 2 次，实际选中的传输均为补丁，总计从 203,463 B 降至 202,551 B。起点 31 的 32 件样本减少 1,206 B，33 件样本增加 294 B。
+376 次更新中页数和搬动数均保持不变。预设 12 次回放中两版分别合计 14 页、搬动 2 次、传输 202,551 B。另保留历史上页数发生变化的 33 件、起点 38 的案例，记录为 `page-count-example`。这 13 组回放的指纹和交付量在本轮两版间均一致。精确覆盖只在面积恰满时启动，本组真实素材未体现额外省页收益。
 
-对33 件组中唯一的省页案例追加像素回放，单列于 JSON 的 `page-count-example` 记录。该案例为 33 件、起点 38，双方均保留全部幸存素材的坐标。页数从 2 降为 1，完整 ZIP 从 63,090 B 降至 61,845 B，自适应补丁从 27,995 B 增至 29,568 B。双方都通过回放校验。上述例子表明，减少图集页数或移动件数时，补丁字节仍可能增加。
+其余真实布局和逐个版本的历史变化见 [v0.6.0 基准记录](https://github.com/Kleinrat/AtlasPatch/blob/v0.6.0/benchmarks/mixed-layout.md)。

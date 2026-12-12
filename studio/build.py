@@ -28,17 +28,29 @@ def escape_js(script):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--atlaspatch", type=Path, default=ROOT.parent, help="trusted AtlasPatch directory, source ZIP or bundled engine.mjs")
-    parser.add_argument("--output", type=Path, default=ROOT / "AtlasPatch-Studio.html")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--arcade", action="store_true", help="build the WebGL2 downstream example")
     parser.add_argument("--candidate", action="store_true", help="mark this build as a local preview")
     args = parser.parse_args()
+    if args.output is None:
+        args.output = ROOT / ("AtlasPatch-Arcade.html" if args.arcade else "AtlasPatch-Studio.html")
     engine = base64.b64encode(read_engine(args.atlaspatch)).decode("ascii")
     bundles = "\n".join("<script>\n" + escape_js((ROOT/"vendor"/f).read_text(encoding="utf-8")) + "\n</script>"
                         for f in ["pngjs.cjs", "jszip.cjs"])
-    source = "\n".join((ROOT/p).read_text(encoding="utf-8") for p in ["src/atlas.mjs", "src/samples.mjs", "web/studio.mjs"])
+    folder = ROOT.parent/"examples/webgl" if args.arcade else ROOT/"web"
+    sources = ([folder/f for f in ["textures.mjs", "flight.mjs", "renderer.mjs", "app.mjs"]]
+               if args.arcade else [ROOT/"src/samples.mjs", folder/"studio.mjs"])
+    source = "\n".join(p.read_text(encoding="utf-8") for p in [ROOT/"src/atlas.mjs", *sources])
     version = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"$', (ROOT.parent/"moon.mod").read_text(encoding="utf-8"), re.MULTILINE)
     if version is None:
         raise ValueError("Expected a semantic version in moon.mod")
-    template = (ROOT/"web/index.template.html").read_text(encoding="utf-8")
+    template = (folder/"index.template.html").read_text(encoding="utf-8")
+    if args.arcade:
+        # Reuse the trusted inline vendor scripts in a dedicated worker.
+        bundles = bundles.replace("<script>\n", "<script data-atlas-vendor>\n")
+        worker = "\n".join(p.read_text(encoding="utf-8") for p in
+                           [ROOT/"src/atlas.mjs", folder/"flight.mjs", folder/"worker.mjs"])
+        bundles += '<script type="text/plain" id="flight-worker">'+escape_js(worker)+'</script>'
     label = version[1] + (" · 本地候选" if args.candidate else "")
     html = template.replace("<!--VERSION-->", label).replace("<!--BUNDLES-->", bundles)
     notices = "\n\n".join(f.name+"\n"+f.read_text(encoding="utf-8") for f in sorted((ROOT/"vendor").glob("*-LICENSE")))

@@ -139,13 +139,13 @@ function render(){
   $("layoutSummary").hidden=!audit;
   if(audit){
     const methods={stable:"默认排布",grid:"网格填空",rebuild:"全量重排",release:"局部解锁",
-      constraints:"位置约束搜索",height_top_left:"高度优先，靠上靠左",long_side_fit:"长边优先，短边适配",height_fit:"高度优先，短边适配"};
+      exact_cover:"精确覆盖",constraints:"位置约束搜索",height_top_left:"高度优先，靠上靠左",long_side_fit:"长边优先，短边适配",height_fit:"高度优先，短边适配"};
     const proofs={lower_bound:"达到下界",grid:"网格容量",exhaustive:"完整搜索"};
     const verdict=audit.optimal?"已证明最优（"+proofs[audit.proof]+"）":"未证明最优";
-    const stop=audit.node_limit_hit||audit.region_limit_hit?" · 部分搜索达到上限":"";
+    const stop=audit.node_limit_hit||audit.region_limit_hit||audit.cover_limit_hit?" · 部分搜索达到上限":"";
     $("layoutSummary").textContent=verdict+" · "+methods[audit.strategy]+" · 默认 "+audit.stable_pages+
       " 页，当前 "+target.layout.pages+" 页，下界 "+audit.page_lower_bound+" 页 · 旧图移动面积 "+
-      fmt(Number(audit.moved_area))+" 像素 · "+audit.trials+" 次试排 · "+fmt(audit.search_nodes)+" 个搜索节点"+stop;
+      fmt(Number(audit.moved_area))+" 像素 · "+audit.trials+" 次试排 · "+fmt(audit.search_nodes)+" 个搜索节点"+(audit.cover_nodes?"（含精确覆盖 "+fmt(audit.cover_nodes)+" 个）":"")+stop;
   }
   $("metrics").hidden=!delta;
   $("showAll").disabled=!delta;$("itemSearch").disabled=!delta;

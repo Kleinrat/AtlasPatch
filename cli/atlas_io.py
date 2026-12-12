@@ -141,3 +141,34 @@ def read_page(folder, plan, index):
         return Image.new("RGBA", size)
     with (folder / f"page-{index}.png").open("rb") as stream:
         return read_rgba(stream, size)
+
+
+def get_assets(folder):
+    if not folder.is_dir():
+        raise ValueError(f"missing input folder: {folder}")
+    paths = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() == ".png")
+    sizes = []
+    files = {}
+    for path in paths:
+        name = path.relative_to(folder).as_posix()
+        with open_png(path) as im:
+            sizes.append(dict(id=name, w=im.width, h=im.height))
+        files[name] = path
+    return sizes, files
+
+
+def render_layout(plan, files, dest):
+    page = (plan["width"], plan["height"])
+    if plan["pages"]:
+        check_page_size(page)
+    with new_directory(dest) as temporary:
+        by_page = [[] for _ in range(plan["pages"])]
+        for p in plan["placements"]:
+            by_page[p["page"]].append(p)
+        for index, placements in enumerate(by_page):
+            canvas = Image.new("RGBA", page)
+            for p in placements:
+                with files[p["id"]].open("rb") as stream:
+                    canvas.paste(read_rgba(stream, (p["w"], p["h"])), (p["x"], p["y"]))
+            canvas.save(temporary / f"page-{index}.png")
+        write_manifest(temporary, plan)

@@ -1,12 +1,22 @@
 # AtlasPatch
 
-[Mooncakes 安装与 API](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.6.0) · [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
+[Mooncakes 安装与 API](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.7.0) · [在线试用 Studio](https://kleinrat.github.io/AtlasPatch/) · [下载离线版与源码](https://github.com/Kleinrat/AtlasPatch/releases/latest) · [自动验证记录](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)
 
-一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。v0.6.0 新增网格压页、混合尺寸搜索及最优性报告。MoonBit 核心负责布局、几何校验、坐标差异和补丁矩形规划。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+一个面向游戏道具、地图标记和 UI 图标的增量纹理图集工具。输入一组 PNG 和可选的旧布局，输出固定大小的图集页、每张素材的坐标，以及可用于局部更新的像素区域。v0.7.0 新增密铺布局的精确覆盖回溯、多目标更新决策和 RGBA8 纹理上传规划。MoonBit 核心负责布局、几何校验、坐标差异和补丁矩形规划。命令行与离线工作台可以生成、交换和应用同一格式的补丁。
+
+## 试用 v0.7.0
+
+[试玩星港速递](https://kleinrat.github.io/AtlasPatch/arcade.html) · [下载离线游戏](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.7.0/AtlasPatch-Arcade-0.7.0.html) · [下载完整发行包](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.7.0/AtlasPatch-0.7.0.zip)
+
+- **飞行中换装。** 发行 ZIP 已含两份独立网页。从源码构建游戏时运行 `python3 studio/build.py --arcade`，打开 `studio/AtlasPatch-Arcade.html`。依次试用保持坐标、节省显存和重复更新，观察纹理写入框与逐页读回。[星港速递与 WebGL 2 接入](examples/webgl/README.md)
+- **按实际传输量选布局。** 先按下文安装依赖，运行 `python3 examples/make_demo.py out/plan-demo` 生成示例，然后运行 `python3 cli/atlaspatch.py plan out/plan-demo/double/old out/plan-demo/double/v2 --strategy traffic --max-budget 4`。每个不同布局都生成补丁和整包，再交给 MoonBit 比较页数、移动件数、移动面积和传输字节。[四种策略与硬约束](docs/planner.md)
+- **处理高密度更新。** 新增有节点上限的精确覆盖回溯，并报告命中、搜索量与中止情况。[可重跑的对照](benchmarks/mixed-layout.md)
+
+[独立使用示例](examples/consumer/update_test.mbt)演示纯 MoonBit 的 `choose_update` 和 `plan_uploads`。运行 `sh scripts/verify.sh` 可以同时验证核心、命令行和离线网页构建。
 
 ## 安装 MoonBit 库
 
-在自己的 MoonBit 工程中运行 `moon add Kleinrat/atlaspatch@0.6.0`，然后在 `moon.pkg` 导入 `"Kleinrat/atlaspatch/src/atlas"`。编译器需要 `moonc 1.0.0-rc1` 或更高版本。库只依赖 MoonBit 标准库，PNG 工具和 Studio 随 GitHub 发行包提供。[最小可运行示例](PACKAGE.md)
+在自己的 MoonBit 工程中运行 `moon add Kleinrat/atlaspatch@0.7.0`，然后在 `moon.pkg` 导入 `"Kleinrat/atlaspatch/src/atlas"`。编译器需要 `moonc 1.0.0-rc1` 或更高版本。库只依赖 MoonBit 标准库，PNG 工具和 Studio 随 GitHub 发行包提供。[最小可运行示例](PACKAGE.md)
 
 从本仓库运行 `sh scripts/verify-registry.sh` 可另建一个临时工程，从 Mooncakes 安装指定版本，并在 JS 和 native 上运行公开接口的测试。该工程位于仓库外，用完会自动清理。
 
@@ -14,9 +24,9 @@
 
 [试用 37 件局部重排](https://kleinrat.github.io/AtlasPatch/?scene=local)，把移动预算从 **0 件** 调至 **1 件**，观察排布从两页减到一页，34 件旧素材都保留原位。点击“回放并校验”可核对新布局和全部像素。
 
-也可以[打开跨页合并样例](https://kleinrat.github.io/AtlasPatch/?scene=merge&sprite=items%2Fgem-21.png)，点击宝石的旧版、新版位置，再点“回放并校验”。成功时会显示“布局和全部 1 页 RGBA 与新版一致”。网络不稳定时，可预先从 [v0.6.0 的 Assets](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.6.0) 下载 `AtlasPatch-Studio-0.6.0.html`，用桌面浏览器直接打开，在“跨页合并”中搜索 `gem-21.png`。两种方式都无需安装开发工具。
+也可以[打开跨页合并样例](https://kleinrat.github.io/AtlasPatch/?scene=merge&sprite=items%2Fgem-21.png)，点击宝石的旧版、新版位置，再点“回放并校验”。成功时会显示“布局和全部 1 页 RGBA 与新版一致”。网络不稳定时，可预先从 [v0.7.0 的 Assets](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.7.0) 下载 `AtlasPatch-Studio-0.7.0.html`，用桌面浏览器直接打开，在“跨页合并”中搜索 `gem-21.png`。两种方式都无需安装开发工具。
 
-要运行下文的终端验收，请从同一页下载 `AtlasPatch-0.6.0.zip` 并解压，在含有 `moon.mod` 的目录运行命令。GitHub 自动生成的 `Source code` 压缩包需要先运行 `python3 studio/build.py` 才会生成离线 HTML。
+要运行下文的终端验收，请从同一页下载 `AtlasPatch-0.7.0.zip` 并解压，在含有 `moon.mod` 的目录运行命令。从 GitHub 自动生成的 `Source code` 压缩包构建时，运行 `python3 studio/build.py` 生成工作台，运行 `python3 studio/build.py --arcade` 生成游戏。
 
 地图和游戏常把许多小图合成一张纹理。更新两件道具时，重新排布整个背包会改变大量坐标，锁定所有旧坐标又可能多占一张纹理。AtlasPatch 把这个取舍交给使用者：给出允许移动的旧素材数量，由 MoonBit 库返回新布局。PNG 命令行是这个库的一个使用方。
 
@@ -44,16 +54,16 @@ sh scripts/verify.sh
 | 2–3 · 公开历史与核心功能 | 查看[公开提交记录](https://github.com/Kleinrat/AtlasPatch/commits/main/)和[分发版本](https://github.com/Kleinrat/AtlasPatch/releases)。选“跨页合并”，可定位旧图，再回放补丁核对新版。 |
 | 4、6 · 安装、使用与最小示例 | [包使用说明](PACKAGE.md)展示从安装到第一个断言的过程。[独立模块](examples/consumer)演示从公开 API 更新图集。 |
 | 5、7 · 持续集成与测试 | [源码 CI](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)逐阶段检查、构建、测试。核心测试覆盖几何边界，PNG 回放比较逐页 RGBA；随包引擎另用独立几何算法复查。 |
-| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.6.0)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
+| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.7.0)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
 | 9 · 许可证与参考来源 | [MIT 许可证](LICENSE)和[第三方来源说明](NOTICE.md)。离线 HTML 内也含随附组件的许可证文本。 |
 
 #### 版本与入口
 
 | 入口 | 版本 | 对“按 ID 识别换色”提供什么 |
 | --- | --- | --- |
-| GitHub 发行 ZIP 内的 Python CLI | v0.6.0 | `diff --details` 返回 `pixel_changed_ids`，列出同尺寸但 RGBA 变化的素材 |
-| Studio | v0.6.0 | 工作台按素材显示“换图”或“移动并换图”，由 `studio/src/atlas.mjs` 的 `difference()` 裁切像素比较得出 |
-| Mooncakes 库 | `Kleinrat/atlaspatch@0.6.0` | 提供布局、布局差异与矩形规划（`pack`、`pack_with_report`、`validate_layout`、`diff_layout`、`diff_placements`、`patch_regions`）。CLI 和 Studio 负责像素比较和补丁打包 |
+| GitHub 发行 ZIP 内的 Python CLI | v0.7.0 | `diff --details` 返回 `pixel_changed_ids`，列出同尺寸但 RGBA 变化的素材 |
+| Studio | v0.7.0 | 工作台按素材显示“换图”或“移动并换图”，由 `studio/src/atlas.mjs` 的 `difference()` 裁切像素比较得出 |
+| Mooncakes 库 | `Kleinrat/atlaspatch@0.7.0` | 提供布局、布局差异、更新决策与矩形规划（`pack`、`pack_with_report`、`validate_layout`、`diff_layout`、`diff_placements`、`patch_regions`、`choose_update`、`plan_uploads`）。CLI 和 Studio 负责像素比较和补丁打包 |
 
 CLI 与 Studio 可互读 `.atpatch`。v0.5.0 的 Studio 已支持按素材标记换图，当时 Python CLI 提供图页像素变化总量与几何差异。若需在旧版源码上复核 CLI 新字段，首次实现对应提交 `9b89fef`。
 
@@ -200,6 +210,8 @@ Python 命令行和内嵌引擎的 Studio 将检测到变化的网格段送给 M
 
 较大的固定图集先将不能移动的旧图从各页可用区域中扣除，只对少量待排素材做位置约束搜索。若仍未达到下界，会依次尝试按高度排序靠上靠左放置、按最长边排序做短边适配、按高度排序做短边适配。三种排法均用 MoonBit 实现。相同得分保持较早的布局。
 
+若按页数下界计算的可用面积恰好等于所有素材面积，且此前没有达到目标，求解器还会尝试[精确覆盖](src/atlas/cover.mbt)。保留下界页范围内的原位素材，用条带记录占用高度，优先处理选择最少的空角，检查可达长度并缓存失败状态。最多处理 8 页、96 件素材、24 件待放。首个方向达到 12,000 个节点时交换两轴重试，合计最多 24,000 个节点。交换两轴只改变搜索方向，最终素材仍保持原方向。该路径会增加密铺难例的计算时间，渲染端宜在后台规划。
+
 ### 判断布局是否已证明最优
 
 MoonBit 调用 `pack_with_report` 时传入和 `pack` 相同的参数。[独立消费者样例](examples/consumer/report_test.mbt)演示如何取得报告。Node 可调用 `layout_report_json` 或向 `node cli/layout.mjs report` 的标准输入写入与 `pack` 一样的 JSON。
@@ -207,7 +219,7 @@ MoonBit 调用 `pack_with_report` 时传入和 `pack` 相同的参数。[独立�
 - `stable_pages` 是锁定旧图的默认页数，`layout.pages` 是最终页数，`page_lower_bound` 是预算内的页数下界。下界可能偏松。
 - `anchor_moves` 和 `moved_area` 只统计同 ID 同尺寸的旧图。面积使用 Int64，在 JSON 中为十进制字符串。
 - `optimal=true` 表示页数、移动件数、移动面积按此顺序都已证明最优。依据 `proof` 为 `lower_bound`（页数与强制搬移下界均已达到）、`grid`（网格容量）或 `exhaustive`（完整搜索）。`none` 只表示缺少证明。结论不涉及 PNG 字节数。
-- `strategy` 是采用的排法。`trials`、`search_nodes` 记录试排和位置搜索的工作量。`node_limit_hit`、`region_limit_hit` 标明是否触及对应上限。大图集即使未触及上限，也可能只搜索了部分解锁集合。
+- `strategy` 是采用的排法。`trials`、`search_nodes` 记录试排和位置搜索的工作量。`exact_cover` 表示采用精确覆盖。`cover_nodes` 已计入 `search_nodes`。`node_limit_hit`、`region_limit_hit`、`cover_limit_hit` 标明是否曾触及对应上限。一个方向触顶后仍可能在另一方向达到下界。大图集即使未触及上限，也可能只搜索了部分解锁集合。
 
 超过 5 件的混合尺寸更新仍可能漏解。默认预算 0、首次打包和没有同尺寸旧素材的更新沿用原排布规则。运行 `node tests/check_mixed.mjs` 可用整数坐标穷举核对 400 组小图集的 4 档正预算。运行 `node tests/check_report.mjs` 可检查报告及 32、33、37、1,000 件图集的局部更新。
 
@@ -258,7 +270,7 @@ python3 examples/benchmark_serve_index.py out/icon-benchmark/node_modules/serve-
 
 ### 高密度布局及真实 PNG 回放
 
-以公开发行的 v0.5.3 为基线。3,600 次有一页可行解的合成更新中，多用一页的次数由 1,692 降至 145。使用 Kenney 的 94 张 CC0 原图模拟 376 次更新，总页数由 461 降至 451，旧图搬动由 107 次降至 86 次。预先选定的 12 次回放全部逐像素一致，补丁合计减少 912 B，个别样例的补丁仍会变大。更多输入、对照口径和原始数据见[复现实验说明](benchmarks/mixed-layout.md)。
+以公开发行的 v0.6.0 为基线。在 3,600 次已知一页可行的合成更新中，多用一页的次数从 145 降至 37。改善来自恰好铺满的输入，留缝样本仍有 36 次漏解。使用 Kenney 的 94 张 CC0 原图模拟 376 次更新，两版均合计 451 页、搬动 86 次。预设 12 次回放分别合计 202,551 B，逐像素一致。更多输入、对照口径和原始数据见[复现实验说明](benchmarks/mixed-layout.md)。
 
 ```sh
 node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json

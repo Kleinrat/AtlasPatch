@@ -108,7 +108,8 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     for(let i=0;i<mask.length;i++) if(av[i]!==bv[i]) {mask[i]=1;count++;}
     return {mask,count};
   }
-  function regions(mask,W,H,tile) {
+  function dirtyRuns(mask,W,H,tile) {
+    assert(Number.isInteger(tile)&&tile>0,"分块尺寸应为正整数");
     const cols=Math.ceil(W/tile),rows=Math.ceil(H/tile),dirty=new Uint8Array(cols*rows);
     for(let y=0;y<H;y++) for(let x=0;x<W;x++) if(mask[y*W+x]) dirty[(y/tile|0)*cols+(x/tile|0)]=1;
     const runs=[];
@@ -121,6 +122,10 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
         runs.push({row,start,end:col});
       }
     }
+    return runs;
+  }
+  function regions(mask,W,H,tile) {
+    const runs=dirtyRuns(mask,W,H,tile);
     let rects;
     if(regionsJSON){
       rects=JSON.parse(regionsJSON(JSON.stringify({width:W,height:H,tile,runs})));
@@ -269,6 +274,6 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     }
     return results;
   }
-  return {layout,validated,blank,decode,encode,crop,copyRect,identity,readAtlas,fromFiles,writeAtlas,changed,regions,compare,delivery,
+  return {layout,validated,blank,decode,encode,crop,copyRect,identity,readAtlas,fromFiles,writeAtlas,changed,dirtyRuns,regions,compare,delivery,
     difference,makePatch,openPatch,applyPatch,replace,pack,packReport:atlas=>reports.get(atlas)};
 }

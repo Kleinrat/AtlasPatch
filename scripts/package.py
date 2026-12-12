@@ -29,6 +29,7 @@ def build(output):
             raise ValueError("moon.mod must contain a release version")
         label = "AtlasPatch-" + version[1]
         subprocess.run([sys.executable, "studio/build.py"], cwd=source, check=True)
+        subprocess.run([sys.executable, "studio/build.py", "--arcade"], cwd=source, check=True)
         html = source / "studio" / "AtlasPatch-Studio.html"
         bundle = staging / (label + ".zip")
         with ZipFile(bundle, "w") as archive:
@@ -42,9 +43,11 @@ def build(output):
                     archive.writestr(entry, file.read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=9)
         viewer = staging / ("AtlasPatch-Studio-" + version[1] + ".html")
         shutil.copyfile(html, viewer)
+        game = staging / ("AtlasPatch-Arcade-" + version[1] + ".html")
+        shutil.copyfile(source / "studio" / "AtlasPatch-Arcade.html", game)
         sums = staging / "SHA256SUMS"
-        sums.write_text("".join(f"{sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in (bundle, viewer)), encoding="utf-8")
-        for file in (bundle, viewer, sums):
+        sums.write_text("".join(f"{sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in (bundle, viewer, game)), encoding="utf-8")
+        for file in (bundle, viewer, game, sums):
             file.replace(output / file.name)
         print(f"{label} from {revision} -> {output.resolve()}")
 

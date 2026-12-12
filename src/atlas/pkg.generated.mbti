@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn choose_update(Array[UpdateCandidate], UpdatePolicy, max_pages? : Int32, max_anchor_moves? : Int32, max_moved_area? : Int64, max_transfer_bytes? : Int64) -> Result[UpdateDecision, String]
+
 pub fn diff_layout(Layout, Layout) -> Result[LayoutDiff, String]
 
 pub fn diff_placements(Layout, Layout) -> Result[Array[PlacementChange], String]
@@ -15,6 +17,8 @@ pub fn pack(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Resul
 pub fn pack_with_report(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[PackReport, String]
 
 pub fn patch_regions(Int32, Int32, Int32, Array[TileRun]) -> Result[Array[PatchRegion], String]
+
+pub fn plan_uploads(Int32, Int32, Int32, Array[TileRun], call_cost? : Int32, max_calls? : Int32) -> Result[UploadPlan, String]
 
 pub fn validate_layout(Layout) -> Result[Unit, String]
 
@@ -55,6 +59,8 @@ pub struct PackReport {
   search_nodes : Int32
   node_limit_hit : Bool
   region_limit_hit : Bool
+  cover_nodes : Int32
+  cover_limit_hit : Bool
 }
 pub fn PackReport::to_json(Self) -> @json.Json
 
@@ -104,6 +110,40 @@ pub(all) struct TileRun {
   end : Int32
 }
 pub fn TileRun::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+#derive(@json.FromJson)
+pub(all) struct UpdateCandidate {
+  id : String
+  pages : Int32
+  anchor_moves : Int32
+  moved_area : Int64
+  transfer_bytes : Int64
+}
+pub fn UpdateCandidate::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub struct UpdateDecision {
+  selected : String?
+  frontier : Array[String]
+  feasible : Array[String]
+  rule : String
+}
+pub impl @json.ToJson for UpdateDecision
+
+pub(all) enum UpdatePolicy {
+  Memory
+  Traffic
+  Stable
+  Balanced
+}
+
+#derive(@json.ToJson)
+pub struct UploadPlan {
+  regions : Array[PatchRegion]
+  dirty_regions : Int32
+  bytes : Int64
+  full_bytes : Int64
+}
+pub fn UploadPlan::to_json(Self) -> @json.Json
 
 // Type aliases
 

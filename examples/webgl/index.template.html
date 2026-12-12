@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星港速递 · AtlasPatch Arcade</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#ebf3ff;--mint:#80f4cf;--fade:#9eaeca;--border:#2a324c;--panel:#171e32}
+body{margin:0;background:radial-gradient(ellipse at 40% -16%,#253253,transparent 62%),#0d1222;color:var(--ink);font:14px/1.6 system-ui,"PingFang SC",sans-serif;min-height:100vh}
+main{max-width:1260px;padding:0 36px 30px;margin:auto}
+header,.line,footer,.tools,.hud,.heading,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:78px;border-bottom:1px solid var(--border);margin-bottom:26px}
+.brand{font-weight:700;letter-spacing:.4px;font-size:18px;gap:10px}
+.brand svg{width:29px;fill:var(--mint)}
+small,.muted,footer{color:var(--fade);font-size:13px}
+.eyebrow,.hud,.num,.tag,.eyebrow strong{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.eyebrow{font-size:12px;letter-spacing:2px;color:var(--mint)}
+.tag{font-size:12px;padding:3px 10px;background:#203b3b;border-radius:6px;color:var(--mint)}
+h1{font-size:32px;letter-spacing:2px;margin:0}
+h1 span{font:600 15px ui-monospace,monospace;letter-spacing:2px;color:#adbeda}
+h2{font-size:17px;margin:0;letter-spacing:.5px}
+p{margin:0}
+.heading{margin:0 0 14px}
+.board{display:grid;grid-template-columns:minmax(0,2.32fr) minmax(276px,1fr);gap:20px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.play{position:relative;isolation:isolate;aspect-ratio:2;background:#1b1d41}
+canvas{position:absolute;width:100%;height:100%;image-rendering:pixelated;inset:0}
+#field{touch-action:none;cursor:crosshair;outline-offset:-3px}
+.hud{position:absolute;top:5%;left:3.5%;right:3.5%;text-shadow:1px 2px #191836;pointer-events:none;font-size:14px}
+#score{color:#ffe9a1;font-size:20px;letter-spacing:2px}
+#mode{color:var(--mint)}
+#pauseNote{position:absolute;top:48%;left:50%;transform:translate(-50%,-50%);padding:8px 20px;background:#141b2cdc;border-radius:8px;pointer-events:none}
+.tools{padding:14px 17px;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid #394561;background:#232e48;border-radius:8px;padding:7px 13px}
+button:hover:not(:disabled),select:hover{border-color:var(--mint)}
+button:focus-visible,select:focus-visible{outline:2px solid #fff}
+button:disabled,select:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true]{color:var(--mint);border-color:#508b86;background:#20393e}
+.control{padding:21px;align-self:stretch;display:flex;flex-direction:column}
+label{display:block;margin:17px 0 6px;color:#bccbe3}
+select,.action{width:100%;padding:10px 12px}
+.action{background:var(--mint);color:#122c31;font-weight:750;border:0;margin:20px 0 13px}
+.action:hover:not(:disabled){filter:brightness(1.1)}
+#status{color:#b5c2db;font-size:13px;min-height:43px;overflow-wrap:anywhere}
+#status.error{color:#ff9d9d}
+#verify{color:var(--mint);margin:12px 0 0;border-top:1px solid var(--border);padding-top:12px}
+.numbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:16px;padding:16px 0}
+.numbers div{padding:0 18px;border-right:1px solid var(--border)}
+.numbers div:last-child{border:none}
+.num{font-size:clamp(17px,2vw,24px);font-weight:650;display:block;white-space:nowrap;line-height:1.6}
+#upload{color:var(--mint)}
+.preview{margin-top:16px;padding-top:12px;border-top:1px solid var(--border)}
+#textures{display:flex;gap:12px;margin-top:10px}
+#textures canvas{position:static;width:72px;height:108px;background:repeating-conic-gradient(#151b2c 0 25%,#232c40 0 50%) 0/12px 12px;outline:1px solid #4a5572}
+.records{padding:19px 22px;margin-top:20px}
+table{border-spacing:0;width:100%;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--border);padding:9px 12px}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;font-weight:400;color:var(--fade)}
+.chosen{color:var(--mint);background:#80f4cf0a}
+#timing{margin-top:12px;color:#cbdbf3}
+footer{margin-top:17px;flex-wrap:wrap}
+@media(max-width:940px){main{padding:0 16px 20px}.board{grid-template-columns:1fr}.control{padding:18px}.heading{flex-wrap:wrap}header{height:66px;margin-bottom:15px}.eyebrow{display:none}}
+@media(max-width:590px){h1{font-size:24px}h1 span{display:none}.hud{font-size:11px}#score{font-size:14px}.numbers{grid-template-columns:1fr 1fr;row-gap:16px}.numbers div:nth-child(even){border:none}.tools,.records{padding:12px}.tools button{padding:6px 9px}header small{font-size:11px}.brand{font-size:15px}.line{flex-wrap:wrap}.heading{margin-bottom:10px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 1h17v17H1zm20 0h10v10H21zM1 21h10v10H1zm20-7h10v17H14V21h7z"/></svg>AtlasPatch <span class="eyebrow">ARCADE</span></div>
+<small>MoonBit + WebGL 2　<!--VERSION--></small>
+</header>
+<div class="heading"><h1>星港速递 <span>STAR COURIER</span></h1><span class="tag" id="where">准备航线</span></div>
+<div class="board">
+<section aria-label="飞行区">
+<div class="panel">
+<div class="play">
+<canvas id="sky" width="480" height="240" aria-hidden="true"></canvas>
+<canvas id="field" width="960" height="480" tabindex="0" aria-label="用上下方向键或拖动飞船接取晶体"></canvas>
+<div class="hud"><span>◆ <b id="score">000000</b>　<span id="combo"></span></span><span id="mode"></span></div>
+<span id="pauseNote" hidden>航行暂停</span>
+</div>
+<div class="tools">
+<small>↑ ↓ 或拖动飞船接取晶体，连续接取最高得 5 倍分</small>
+<div class="line"><button id="pilot" disabled>自动领航</button><button id="pause" disabled>暂停</button><button id="reset" disabled>重开</button></div>
+</div>
+</div>
+<div class="panel numbers">
+<div><small>传输包</small><b class="num" id="wire">—</b><small id="route">等待更新</small></div>
+<div><small>纹理上传</small><b class="num" id="upload">—</b><small id="calls">RGBA8</small></div>
+<div><small>纹理基础层</small><b class="num" id="memory">—</b><small id="pages">128 × 192</small></div>
+<div><small>帧间隔中位数</small><b class="num" id="frame">—</b><small id="p95">最近 120 帧</small></div>
+</div>
+</section>
+<aside class="panel control">
+<div class="line"><h2>飞行中更新图集</h2><span class="eyebrow">LIVE</span></div>
+<label for="scene">目标素材</label>
+<select id="scene" disabled><option value="skin">薄荷号 · 飞船换装</option><option value="gate">星环站 · 扩建航线</option><option value="base">霞光号 · 原始素材</option></select>
+<label for="strategy">选择方案</label>
+<select id="strategy" disabled><option value="stable">优先保持坐标</option><option value="memory">优先节省显存</option><option value="traffic">优先节省流量</option><option value="balanced">四项均衡</option></select>
+<button class="action" id="apply" disabled>应用热更新</button>
+<p id="status" role="status">正在初始化引擎和纹理…</p>
+<p id="verify">等待首次读回</p>
+<div class="preview"><div class="line"><small>当前纹理 · 橙框为写入区</small><small id="previewNote"></small></div><div id="textures"></div></div>
+</aside>
+</div>
+<section class="panel records">
+<div class="line"><h2>上次更新的候选布局</h2><div class="line"><button id="compare" disabled>对比整页上传</button><button id="save" disabled>导出记录</button></div></div>
+<div style="overflow-x:auto">
+<table><thead><tr><th>移动预算</th><th>纹理页</th><th>移动件数</th><th>移动面积</th><th>传输量</th><th>交付方式</th><th>决策</th></tr></thead>
+<tbody id="rows"><tr><td colspan="7">试试先换装，再使用节省显存策略应用同一套素材。</td></tr></tbody></table>
+</div>
+<p id="timing" aria-live="polite"></p>
+<small>每次从当前版本出发，合并 0 到 4 件预算下的相同布局。帕累托前沿仅涉及表中候选。基础层按页数 × 宽 × 高 × 4 计算。</small>
+</section>
+<footer><span>已解码的纹理逐页读回校验。帧间隔包括浏览器调度时间。</span><span>本地模拟交付 · 无外部请求</span></footer>
+</main>
+<!--BUNDLES-->
+<script type="module">
+/*APP*/
+</script>
+</body>
+</html>

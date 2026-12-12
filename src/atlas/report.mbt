@@ -15,6 +15,8 @@ pub struct PackReport {
   search_nodes : Int32
   node_limit_hit : Bool
   region_limit_hit : Bool
+  cover_nodes : Int32
+  cover_limit_hit : Bool
 }
 
 ///|
@@ -26,11 +28,20 @@ priv struct SearchStats {
   mut nodes : Int32
   mut node_limit_hit : Bool
   mut region_limit_hit : Bool
+  mut cover_nodes : Int32
+  mut cover_limit_hit : Bool
 }
 
 ///|
 fn SearchStats::new() -> SearchStats {
-  { trials: 0, nodes: 0, node_limit_hit: false, region_limit_hit: false, }
+  {
+    trials: 0,
+    nodes: 0,
+    node_limit_hit: false,
+    region_limit_hit: false,
+    cover_nodes: 0,
+    cover_limit_hit: false,
+  }
 }
 
 ///|
@@ -54,8 +65,10 @@ fn make_report(
     anchor_moves: moves,
     moved_area: area,
     trials: stats.trials,
-    search_nodes: stats.nodes,
+    search_nodes: stats.nodes + stats.cover_nodes,
     node_limit_hit: stats.node_limit_hit,
     region_limit_hit: stats.region_limit_hit,
+    cover_nodes: stats.cover_nodes,
+    cover_limit_hit: stats.cover_limit_hit,
   }
 }

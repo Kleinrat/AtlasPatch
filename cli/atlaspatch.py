@@ -16,22 +16,10 @@ except ModuleNotFoundError as exc:
     Image = None
 else:
     from pixels import changed_mask, patches
-    from atlas_io import (check_page_size, diff_layout, engine_request, engine_session, layout, load_manifest,
-                          new_directory, open_png, read_page, read_rgba, write_manifest)
+    from atlas_io import (diff_layout, engine_request, engine_session, get_assets, layout, load_manifest,
+                          read_page, render_layout)
     from delta import create_patch, apply_patch, deliver
-
-def get_assets(folder):
-    if not folder.is_dir():
-        raise ValueError(f"missing input folder: {folder}")
-    paths = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() == ".png")
-    sizes = []
-    files = {}
-    for path in paths:
-        name = path.relative_to(folder).as_posix()
-        with open_png(path) as im:
-            sizes.append(dict(id=name, w=im.width, h=im.height))
-        files[name] = path
-    return sizes, files
+    from planner import plan_update
 
 
 def bake(assets, dest, page=None, previous=None, move_budget=0, *, report=False):
@@ -50,19 +38,7 @@ def bake(assets, dest, page=None, previous=None, move_budget=0, *, report=False)
         plan = details["layout"]
     else:
         plan = layout(*page, sizes, previous, move_budget)
-    if plan["pages"]:
-        check_page_size(page)
-    with new_directory(dest) as temporary:
-        by_page = [[] for _ in range(plan["pages"])]
-        for p in plan["placements"]:
-            by_page[p["page"]].append(p)
-        for index, placements in enumerate(by_page):
-            canvas = Image.new("RGBA", page)
-            for p in placements:
-                with files[p["id"]].open("rb") as stream:
-                    canvas.paste(read_rgba(stream, (p["w"], p["h"])), (p["x"], p["y"]))
-            canvas.save(temporary / f"page-{index}.png")
-        write_manifest(temporary, plan)
+    render_layout(plan, files, dest)
     return details if report else plan
 
 
@@ -140,6 +116,16 @@ def main():
     pack.add_argument("--report", action="store_true", help="print the MoonBit layout and optimality report as JSON")
     pack.add_argument("--move-budget", type=int, default=0, metavar="N",
                       help="move at most N same-sized surviving sprites to save pages (default: 0)")
+    plan = commands.add_parser("plan", help="compare measured update costs across movement budgets")
+    plan.add_argument("old", type=Path, help="previous atlas folder")
+    plan.add_argument("assets", type=Path, help="updated PNG asset folder")
+    budgets = plan.add_mutually_exclusive_group()
+    budgets.add_argument("--max-budget", type=int, metavar="N", help="measure budgets 0 through N (default: 4)")
+    budgets.add_argument("--budgets", metavar="N,...", help="compare this set of movement budgets")
+    plan.add_argument("--strategy", choices=("memory", "traffic", "stable", "balanced"), default="balanced")
+    for flag in ("pages", "anchor-moves", "moved-area", "transfer-bytes"):
+        plan.add_argument("--max-" + flag, type=int, metavar="N", help="inclusive cap on " + flag.replace("-", " "))
+    plan.add_argument("--output", type=Path, metavar="NEW_DIR", help="write the selected atlas in a new directory")
     diff = commands.add_parser("diff", help="compare actual PNG pixels and coordinates")
     diff.add_argument("old", type=Path)
     diff.add_argument("new", type=Path)
@@ -172,6 +158,11 @@ def main():
             print(json.dumps(plan, ensure_ascii=ascii_json))
             return
         print(f"{len(plan['placements'])} sprites, {plan['pages']} pages -> {args.output}")
+    elif args.command == "plan":
+        caps = {key: value for key, value in vars(args).items()
+                if key in ("max_pages", "max_anchor_moves", "max_moved_area", "max_transfer_bytes") and value is not None}
+        result = plan_update(args.old, args.assets, args.strategy, args.max_budget, args.budgets, caps, args.output)
+        print(json.dumps(result, ensure_ascii=ascii_json, indent=2))
     elif args.command == "patch":
         tile = int(args.tile) if args.tile.isdigit() else args.tile
         print(json.dumps(create_patch(args.old, args.new, args.output, tile), ensure_ascii=ascii_json))
