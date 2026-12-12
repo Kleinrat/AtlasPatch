@@ -29,12 +29,16 @@ jobs:
         run: sh scripts/verify.sh build
       - name: Test core, distributed engine, PNGs and offline Studio
         run: sh scripts/verify.sh test
+      - name: Check dense layouts and Kenney PNG replay with the distributed engine
+        run: node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json > "$RUNNER_TEMP/atlas-benchmark.json"
       - name: Deliver the bundled sample with the Python CLI
         run: python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after
       - name: Rebuild compiler output and verify its public interface
         run: |
           sh scripts/build.sh
           node tests/check_layout.mjs
+          node tests/check_mixed.mjs
+          node tests/check_report.mjs
           python3 tests/test_delta.py
       - name: Prepare verified Studio for Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

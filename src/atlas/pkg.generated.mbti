@@ -12,6 +12,8 @@ pub fn diff_placements(Layout, Layout) -> Result[Array[PlacementChange], String]
 
 pub fn pack(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[Layout, String]
 
+pub fn pack_with_report(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[PackReport, String]
+
 pub fn patch_regions(Int32, Int32, Int32, Array[TileRun]) -> Result[Array[PatchRegion], String]
 
 pub fn validate_layout(Layout) -> Result[Unit, String]
@@ -38,6 +40,23 @@ pub(all) struct LayoutDiff {
   resized : Array[String]
 }
 pub fn LayoutDiff::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub struct PackReport {
+  layout : Layout
+  stable_pages : Int32
+  page_lower_bound : Int32
+  anchor_moves : Int32
+  moved_area : Int64
+  optimal : Bool
+  proof : String
+  strategy : String
+  trials : Int32
+  search_nodes : Int32
+  node_limit_hit : Bool
+  region_limit_hit : Bool
+}
+pub fn PackReport::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub struct PatchRegion {

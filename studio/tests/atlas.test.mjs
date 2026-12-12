@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import PNG from "../vendor/pngjs.cjs";
 import Zip from "../vendor/jszip.cjs";
 import {createKit} from "../src/atlas.mjs";
-import {regions_json,validate_json} from "../../cli/engine.mjs";
+import {layout_json,layout_report_json,regions_json,validate_json} from "../../cli/engine.mjs";
 import {scenarios,samplePair} from "../src/samples.mjs";
 const k=createKit(PNG,Zip);
 const wrap=img=>k.validated({width:img.width,height:img.height,pages:1,placements:[]},[img]);
@@ -13,7 +13,7 @@ const changeZip=async(bytes,fn)=>{
 };
 for(const scenario of scenarios){
   test("five strategies + exact replay: "+scenario.key,async()=>{
-    const [a,b]=samplePair(k,scenario.key),firstHash=await k.identity(a);
+    const [a,b]=samplePair(k,scenario.key,layout_json),firstHash=await k.identity(a);
     const results=await k.compare(a,b);
     assert.equal(results.length,5);
     assert.ok(results.every(r=>r.verified));
@@ -55,6 +55,7 @@ test("validates placements, page size, duplicate IDs and compatibility",async()=
   assert.throws(()=>k.layout({...a.layout,placements:[r,r]}),/重复/);
   assert.throws(()=>k.layout({...a.layout,placements:[r,{...r,id:"new.png"}]}),/重叠/);
   assert.throws(()=>k.validated(a.layout,[]),/页数/);
+  assert.throws(()=>k.validated({layout:a.layout,optimal:true},a.images),/页面信息/);
   assert.throws(()=>k.replace(a,r.id,k.blank(3,4)),/尺寸/);
   await assert.rejects(k.makePatch(a,wrap(k.blank(13,15))),/尺寸/);
   await assert.rejects(k.makePatch(a,b,"unknown"),/策略/);
@@ -81,6 +82,17 @@ test("browser-compatible file tree import ignores other directories, checks mani
   assert.deepEqual(await k.fromFiles(files),a);
   assert.throws(()=>k.fromFiles([...files,files[0]]),/一份/);
   await assert.rejects(k.fromFiles(files.slice(0,1)),/缺少/);
+});
+test("a report is local to the computed result and never travels with a patch",async()=>{
+  const [base,target]=samplePair(k,"local",layout_report_json);
+  const [,plain]=samplePair(k,"local",layout_json);
+  assert.equal(k.packReport(target).optimal,true);
+  assert.equal(k.packReport(plain),undefined);
+  assert.equal(await k.identity(target),await k.identity(plain));
+  const patch=await k.makePatch(base,target,"auto");
+  const replay=await k.applyPatch(base,patch.bytes);
+  assert.equal(k.packReport(replay),undefined);
+  assert.equal(await k.identity(replay),await k.identity(target));
 });
 test("optional MoonBit adapter contracts: paths, previous, budget, dimensions",()=>{
   const img=k.blank(3,7),assets=new Map([["a/π.png",img]]),plan={width:11,height:9,pages:1,placements:[{id:"a/π.png",page:0,x:3,y:0,w:3,h:7}]};

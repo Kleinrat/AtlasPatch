@@ -230,12 +230,15 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     const images=atlas.images.slice();images[p.page]={...images[p.page],data:images[p.page].data.slice()};
     copyRect(img,images[p.page],0,0,p.w,p.h,p.x,p.y);return validated(atlas.layout,images);
   }
+  // Diagnostics belong to this packing operation, never to the hashed
+  // manifest or the patch. Replayed and imported atlases carry no claims.
+  const reports=new WeakMap();
   function pack(assets,previous,width,height,budget,layoutJSON){
     assert(typeof layoutJSON==="function","此构建需要连接原版 MoonBit 引擎");
     const sprites=[...assets].map(([id,img])=>({id,w:img.width,h:img.height}));
     const raw=JSON.parse(layoutJSON(JSON.stringify({width,height,sprites,previous:previous?.layout??null,move_budget:budget})));
     if(raw.error)throw new Error(raw.error);
-    const plan=layout(raw);
+    const plan=layout(raw.layout??raw);
     assert(plan.width===width && plan.height===height && plan.placements.length===assets.size,"引擎返回的页尺寸或素材数不一致");
     for(const p of plan.placements){
       const img=assets.get(p.id);
@@ -243,7 +246,12 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     }
     const images=Array.from({length:plan.pages},()=>blank(width,height));
     for(const p of plan.placements){const img=assets.get(p.id);copyRect(img,images[p.page],0,0,p.w,p.h,p.x,p.y);}
-    return validated(plan,images);
+    const result=validated(plan,images);
+    if(raw.layout){
+      const {layout:_,...details}=raw;
+      reports.set(result,details);
+    }
+    return result;
   }
   function delivery(delta,fullBytes){
     if(delta.meta.base===delta.meta.target)return {mode:"skip",bytes:0};
@@ -262,5 +270,5 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     return results;
   }
   return {layout,validated,blank,decode,encode,crop,copyRect,identity,readAtlas,fromFiles,writeAtlas,changed,regions,compare,delivery,
-    difference,makePatch,openPatch,applyPatch,replace,pack};
+    difference,makePatch,openPatch,applyPatch,replace,pack,packReport:atlas=>reports.get(atlas)};
 }

@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from PIL import Image
 
@@ -16,6 +17,22 @@ from pixels import changed_mask, patches
 
 
 class RasterChecks(unittest.TestCase):
+    def test_report_matches_plain_pack_without_modifying_the_archive(self):
+        command = Path(__file__).resolve().parents[1] / "cli" / "atlaspatch.py"
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            plans = create_case(base, "double", 32)
+            result = subprocess.check_output([
+                sys.executable, str(command), "pack", base / "v2", base / "report",
+                "--previous", base / "old", "--move-budget", "2", "--report"])
+            review = json.loads(result)
+            self.assertEqual(review["layout"], plans["budget2"])
+            self.assertEqual(review["anchor_moves"], 2)
+            self.assertEqual(review["moved_area"], "128")
+            for name in ("atlas.json", "page-0.png"):
+                self.assertEqual((base / "report" / name).read_bytes(),
+                                 (base / "budget2" / name).read_bytes())
+
     def test_unicode_ids_with_ascii_pipes(self):
         root = Path(__file__).resolve().parents[1]
         env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONIOENCODING="ascii",
@@ -135,6 +152,26 @@ class RasterChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bake(images,base/"out",(16,16))
             self.assertFalse((base/"out").exists())
+
+    def test_packed_pages_respect_pillow_read_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            assets = base / "icons"
+            assets.mkdir()
+            Image.new("RGBA", (1, 1), "blue").save(assets / "icon.png")
+            large = bake(assets, base / "existing", (5, 4))
+            with patch.object(Image, "MAX_IMAGE_PIXELS", 8):
+                with self.assertRaisesRegex(ValueError, "smaller --page"):
+                    bake(assets, base / "new", previous=large)
+                self.assertFalse((base / "new").exists())
+                with self.assertRaisesRegex(ValueError, "pixel limit"):
+                    compare(base / "existing", base / "existing")
+                with self.assertWarns(Image.DecompressionBombWarning):
+                    edge = bake(assets, base / "edge", (4, 4))
+                    self.assertEqual(read_page(base / "edge", edge, 0).size, (4, 4))
+                Image.new("RGBA", (5, 4)).save(assets / "oversized.png")
+                with self.assertRaisesRegex(ValueError, "pixel limit"):
+                    bake(assets, base / "bad-input", (4, 4))
 
     def test_resize_relocation_is_reported_separately(self):
         with tempfile.TemporaryDirectory() as folder:

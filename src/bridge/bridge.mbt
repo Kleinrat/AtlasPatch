@@ -50,6 +50,17 @@ fn error_json(message : String) -> String {
 ///|
 #export_name("layout_json")
 pub fn layout_json(text : String) -> String {
+  layout_response(text, false)
+}
+
+///|
+#export_name("layout_report_json")
+pub fn layout_report_json(text : String) -> String {
+  layout_response(text, true)
+}
+
+///|
+fn layout_response(text : String, report : Bool) -> String {
   let req : Request = try {
     let value = @json.parse(text)
     if value is Object(fields) && fields.get("previous") is Some(Null) {
@@ -69,14 +80,19 @@ pub fn layout_json(text : String) -> String {
     _ => return error_json("invalid request JSON")
   }
   match
-    @atlas.pack(
+    @atlas.pack_with_report(
       req.width,
       req.height,
       req.sprites,
       req.previous,
       move_budget=req.move_budget.unwrap_or(0),
     ) {
-    Ok(layout) => @json.to_json(layout).stringify()
+    Ok(result) =>
+      if report {
+        @json.to_json(result).stringify()
+      } else {
+        @json.to_json(result.layout).stringify()
+      }
     Err(message) => error_json(message)
   }
 }

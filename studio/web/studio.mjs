@@ -5,7 +5,7 @@ const size = n => n<1024 ? n+" B" : (n/1024).toFixed(2)+" KiB";
 let current, replay, report, revision=0, selectedScene="edit", engineFn;
 let focusedItem=null,focusedButton=null;
 const controls=["verify","savePatch","saveBase","saveTarget","saveReplay","saveBest"];
-const importControls=["baseDir","targetDir","rawOld","rawNew"];
+const importControls=["baseDir","targetDir","rawOld","rawNew","reuseBase"];
 function message(text, error=false){
   $("message").textContent=text;$("message").classList.toggle("error",error);
 }
@@ -113,6 +113,40 @@ function renderItems(){
 function render(){
   const {base,target,delta,fullBytes,tag,note,scene}=current;
   $("sourceTag").textContent=tag;$("sceneNote").textContent=note;
+  $("reuseBaseOption").hidden=!(current.baseName && delta);
+  const budgets=scenarios.find(s=>s.key===scene)?.budgets;
+  $("gridControls").hidden=!budgets;
+  if(budgets){
+    const group=$("gridBudgets");
+    if(group.dataset.scene!==scene){
+      group.dataset.scene=scene;
+      group.replaceChildren(...budgets.map(budget=>{
+        const button=document.createElement("button");
+        button.type="button";
+        button.dataset.budget=String(budget);
+        button.textContent=budget+" 件";
+        button.onclick=()=>choose(scene,budget);
+        return button;
+      }));
+    }
+    for(const button of group.querySelectorAll("button")){
+      button.setAttribute("aria-pressed",String(Number(button.dataset.budget)===current.sampleBudget));
+    }
+    const moved=delta.items.filter(item=>item.kind==="移动").length;
+    $("gridResult").textContent="实际移动 "+moved+" 件 · "+base.layout.pages+" 页 → "+target.layout.pages+" 页";
+  }
+  const audit=kit.packReport(target);
+  $("layoutSummary").hidden=!audit;
+  if(audit){
+    const methods={stable:"默认排布",grid:"网格填空",rebuild:"全量重排",release:"局部解锁",
+      constraints:"位置约束搜索",height_top_left:"高度优先，靠上靠左",long_side_fit:"长边优先，短边适配",height_fit:"高度优先，短边适配"};
+    const proofs={lower_bound:"达到下界",grid:"网格容量",exhaustive:"完整搜索"};
+    const verdict=audit.optimal?"已证明最优（"+proofs[audit.proof]+"）":"未证明最优";
+    const stop=audit.node_limit_hit||audit.region_limit_hit?" · 部分搜索达到上限":"";
+    $("layoutSummary").textContent=verdict+" · "+methods[audit.strategy]+" · 默认 "+audit.stable_pages+
+      " 页，当前 "+target.layout.pages+" 页，下界 "+audit.page_lower_bound+" 页 · 旧图移动面积 "+
+      fmt(Number(audit.moved_area))+" 像素 · "+audit.trials+" 次试排 · "+fmt(audit.search_nodes)+" 个搜索节点"+stop;
+  }
   $("metrics").hidden=!delta;
   $("showAll").disabled=!delta;$("itemSearch").disabled=!delta;
   if(delta){
@@ -166,6 +200,7 @@ async function update(prepare,success){
     if(current?.base!==state.base||current?.target!==state.target){
       focusedItem=null;$("itemSearch").value="";
     }
+    if(current?.base!==state.base)$("reuseBase").checked=false;
     current={...state,delta,fullBytes,policy};selectedScene=state.scene;replay=state.replayed||null;
     report=null;$("benchWrap").hidden=true;
     $("benchHint").textContent=paired?"在当前两版图集上逐项生成补丁，并记录实际包体大小及写入面积。":"载入两版图集后可比较策略。";
@@ -173,14 +208,13 @@ async function update(prepare,success){
   }catch(e){if(ticket===revision){if(current)$("policy").value=current.policy;message(e.message,true);}}
   finally{if(ticket===revision)enable();}
 }
-function choose(key){
+function choose(key,sampleBudget){
   const scenario=scenarios.find(s=>s.key===key);
-  return update(()=>{const [base,target]=samplePair(kit,key);
-    return {base,target,tag:"内置样例",note:scenario.note,scene:key};});
-}
-for(const s of scenarios){
-  const btn=document.createElement("button");btn.type="button";btn.textContent=s.name;
-  btn.dataset.key=s.key;btn.onclick=()=>choose(s.key);$("scenarios").append(btn);
+  sampleBudget??=scenario.defaultBudget;
+  return update(()=>{
+    const [base,target]=samplePair(kit,key,engineFn,sampleBudget);
+    return {base,target,tag:"内置样例",note:scenario.note,scene:key,sampleBudget};
+  });
 }
 $("policy").onchange=()=>current?update(()=>({...current,replayed:null})):choose(selectedScene);
 $("page").onchange=renderPage;$("zoom").onchange=renderPage;$("showAll").onchange=renderItems;
@@ -213,8 +247,11 @@ onFiles("baseDir",files=>update(async()=>{
   return importBase(await kit.fromFiles(files),rootName(files));
 }));
 onFiles("targetDir",files=>update(async()=>{
+  // After a completed pair, start a fresh comparison unless the user has
+  // explicitly chosen to compare another target with this particular base.
+  const keepBase=current?.baseName && (!current.target || $("reuseBase").checked);
   const target=await kit.fromFiles(files);
-  return imported(current?.baseName?current.base:null,current?.baseName,target,rootName(files));
+  return imported(keepBase?current.base:null,keepBase?current.baseName:null,target,rootName(files));
 }));
 onFiles("replacement",files=>update(async()=>{
   if(!current?.base)throw new Error("请先载入旧版图集");
@@ -272,13 +309,18 @@ for(const [id,incr] of [["rawOld",false],["rawNew",true]]){
 }
 if(typeof EMBEDDED_ENGINE==="string"&&EMBEDDED_ENGINE){
   try{const core=await import("data:text/javascript;base64,"+EMBEDDED_ENGINE);
-    engineFn=core.layout_json;
+    engineFn=core.layout_report_json??core.layout_json;
     kit=createKit(window.png,window.JSZip,core.validate_json,core.regions_json);
     if(typeof engineFn!=="function")throw new Error("缺少导出 layout_json");
     $("packer").hidden=false;$("engineHint").textContent="此构建已嵌入 MoonBit 引擎。选择原始 PNG 素材目录可直接打包并比较。";
   }catch(e){$("engineHint").textContent="引擎载入失败："+e.message;}
 }else{$("engineHint").textContent="要在此页面直接打包原始 PNG 目录，可用源码包中的 build.py 接入已有的 cli/engine.mjs。";}
 kit ??= createKit(window.png,window.JSZip);
+const availableScenes=scenarios.filter(s=>!s.budgets || typeof engineFn==="function");
+for(const s of availableScenes){
+  const btn=document.createElement("button");btn.type="button";btn.textContent=s.name;
+  btn.dataset.key=s.key;btn.onclick=()=>choose(s.key);$("scenarios").append(btn);
+}
 const policyName={auto:"自适应","8":"8 px 分块","16":"16 px 分块","32":"32 px 分块",full:"整页"};
 $("benchmark").onclick=async()=>{
   if(!current)return;
@@ -306,7 +348,7 @@ $("saveReport").onclick=()=>{
 };
 const initialParams=new URLSearchParams(window.location.search);
 const initialScene=initialParams.get("scene")??selectedScene;
-const knownScene=scenarios.some(s=>s.key===initialScene);
+const knownScene=availableScenes.some(s=>s.key===initialScene);
 const initialRevision=revision+1;
 await choose(knownScene?initialScene:selectedScene);
 if(knownScene&&revision===initialRevision){

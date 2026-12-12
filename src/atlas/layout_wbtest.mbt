@@ -203,6 +203,69 @@ test "a deletion-only update cannot retire more anchors than the budget" {
 }
 
 ///|
+test "retire thirteen grid anchors without moving any other sprite" {
+  let sprites : Array[Sprite] = Array::makei(32, i => {
+    id: (100 + i).to_string(),
+    w: 16,
+    h: 16,
+  })
+  let old = pack(64, 64, sprites, None).unwrap()
+  let kept = sprites[13:29].to_owned()
+  let short = pack(64, 64, kept, Some(old), move_budget=12).unwrap()
+  assert_true(
+    short.pages == 2 && diff_layout(old, short).unwrap().moved.is_empty(),
+  )
+  for budget in [13, 16, 2147483647] {
+    let plan = pack(64, 64, kept, Some(old), move_budget=budget).unwrap()
+    assert_true(plan.pages == 1 && validate_layout(plan) is Ok(_))
+    let delta = diff_layout(old, plan).unwrap()
+    assert_true(delta.moved == kept[3:].map(s => s.id))
+  }
+}
+
+///|
+test "grid compaction counts whole cells and respects off-grid blockers" {
+  let cell : Placement = { id: "a", page: 0, x: 0, y: 0, w: 2, h: 2, }
+  let tail = { ..cell, id: "b", page: 1, }
+  let sprites : Array[Sprite] = [
+    { id: "a", w: 2, h: 2, },
+    { id: "b", w: 2, h: 2, },
+  ]
+  // 3x3 has enough area but cannot contain two 2x2 cells.
+  let small : Layout = {
+    width: 3,
+    height: 3,
+    pages: 2,
+    placements: [cell, tail],
+  }
+  assert_true(
+    pack(3, 3, sprites, Some(small), move_budget=2).unwrap().pages == 2,
+  )
+  let blocked = { ..small, width: 4, placements: [{ ..cell, x: 1, }, tail], }
+  assert_true(
+    pack(4, 3, sprites, Some(blocked), move_budget=1).unwrap().pages == 2,
+  )
+  assert_true(
+    pack(4, 3, sprites, Some(blocked), move_budget=2).unwrap().pages == 1,
+  )
+}
+
+///|
+test "sparse grid with more than 32 bits of address space" {
+  let first : Placement = { id: "a", page: 0, x: 0, y: 0, w: 1, h: 1, }
+  let old : Layout = {
+    width: 16384,
+    height: 16384,
+    pages: 65536,
+    placements: [first, { ..first, id: "b", page: 65535, }],
+  }
+  let items : Array[Sprite] = old.placements.map(p => { id: p.id, w: 1, h: 1, })
+  let plan = pack(16384, 16384, items, Some(old), move_budget=1).unwrap()
+  assert_true(plan.pages == 1 && plan.placements[1].x == 1)
+  assert_true(validate_layout(plan) is Ok(_))
+}
+
+///|
 test "detailed diff records are ordered and preserve both sides" {
   let cell : Placement = { id: "still", page: 0, x: 0, y: 0, w: 2, h: 2, }
   let a = { ..cell, id: "move", x: 2, }

@@ -2,6 +2,9 @@
 export const scenarios = [
   {key:"edit",name:"局部换图",note:"背包里的两种道具换了配色，其他素材沿用旧版。"},
   {key:"merge",name:"跨页合并",note:"删除部分道具并整理剩余位置，旧版的第二页随更新退役。"},
+  {key:"grid",name:"网格压页",budgets:[0,12,13,16],defaultBudget:13,note:"32 张图标删到 16 张。第一页空出 13 格，第二页还剩 13 张。试试把移动预算从 12 件调到 13 件。"},
+  {key:"mixed",name:"混合尺寸",budgets:[0,1,2],defaultBudget:1,note:"移除一张大卡片，加入方块、横条和竖条。预算从 0 调到 1 后，引擎只调整新增素材的摆法，保留两张旧图的位置，一页就能装下。"},
+  {key:"local",name:"37 件局部重排",budgets:[0,1,2],defaultBudget:1,note:"下方 32 张小图和上方两张旧卡片保留原位。切换 0 件和 1 件，观察只改变三张新增卡片的摆法，能否省下一页。"},
   {key:"grow",name:"扩充背包",note:"新增一页道具，保留原页面，并放大其中一件素材。"},
   {key:"theme",name:"整套换肤",note:"所有道具使用新配色，可比较分块与整页传输的实际开销。"},
   {key:"toolbar",name:"界面图标",note:"工具栏中的通知与收藏图标切换为激活态，观察小尺寸 UI 素材的更新。"},
@@ -36,8 +39,56 @@ function sprite(kit,kind,variant,size){
   }
   return image;
 }
-export function samplePair(kit,key){
-  if(!scenarios.some(s=>s.key===key))throw new Error("未知样例");
+// Both layouts and all placements come from the same engine as folder imports.
+function gridPair(kit,layoutJSON,budget){
+  const icons=Array.from({length:32},(_,i)=>[
+    "icons/"+String(i).padStart(2,"0")+".png",sprite(kit,i,i,16)
+  ]);
+  const base=kit.pack(new Map(icons),null,64,64,0,layoutJSON);
+  const kept=new Map(icons.slice(13,29));
+  return [base,kit.pack(kept,base,64,64,budget,layoutJSON)];
+}
+
+function mixedPair(kit,layoutJSON,budget,withStrip){
+  function card(name,kind,cols,rows){
+    const w=32*cols,h=32*rows,image=kit.blank(w,h),size=Math.min(w,h);
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+      image.data.set([...tones[kind],65],4*(y*w+x));
+    }
+    const art=sprite(kit,kind,kind,size);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const i=4*(y*size+x);
+      if(art.data[i+3])image.data.set(art.data.subarray(i,i+4),4*((y+(h-size)/2)*w+x+(w-size)/2));
+    }
+    return ["cards/"+name+".png",image];
+  }
+  const kept=[card("gem",0,1,1),card("leaf",4,2,2)];
+  const old=new Map([...kept,card("book",3,2,3)]);
+  const next=new Map([...kept,card("potion",2,2,2),card("row",5,2,1),card("wand",1,1,3)]);
+  let base=kit.pack(old,null,128,128,0,layoutJSON);
+  if(withStrip){
+    // Simulate an existing atlas with a reserved icon strip. The new
+    // coordinates are always computed by the embedded engine.
+    const page=kit.blank(128,192),placements=base.layout.placements.slice();
+    kit.copyRect(base.images[0],page,0,0,128,128,0,0);
+    for(let i=0;i<32;i++){
+      const id="icons/"+String(i).padStart(2,"0")+".png",icon=sprite(kit,i,i,16);
+      const x=i%8*16,y=128+Math.floor(i/8)*16;
+      kit.copyRect(icon,page,0,0,16,16,x,y);
+      placements.push({id,page:0,x,y,w:16,h:16});
+      next.set(id,icon);
+    }
+    base=kit.validated({...base.layout,height:192,placements},[page]);
+  }
+  return [base,kit.pack(next,base,128,base.layout.height,budget,layoutJSON)];
+}
+
+export function samplePair(kit,key,layoutJSON,budget){
+  const scene=scenarios.find(s=>s.key===key);
+  if(!scene)throw new Error("未知样例");
+  budget??=scene.defaultBudget;
+  if(key==="grid")return gridPair(kit,layoutJSON,budget);
+  if(key==="mixed"||key==="local")return mixedPair(kit,layoutJSON,budget,key==="local");
   if(key==="font"||key==="toolbar")return otherDomain(kit,key);
   const width=160,height=128,cols=6,slots=30;
   function make(entries,pages){

@@ -44,11 +44,11 @@ async function openStudio(search=""){
   await vm.runInContext("(async()=>{"+scripts[2].replace(/^export (?=function|const)/gm,"")+"})()",context,{importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   return {get,downloads,context};
 }
-test("built offline UI: seven scenes, policies, patch replay, imports, errors, exports",async()=>{
+test("built offline UI: all scenes, policies, patch replay, imports, errors, exports",async()=>{
   const {get,downloads,context}=await openStudio();
   assert.equal(get("packer").hidden,false);
   assert.equal(get("nChanged").textContent,"420");
-  assert.equal(get("scenarios").children.length,7);
+  assert.equal(get("scenarios").children.length,10);
   for(const btn of get("scenarios").children){
     await btn.click();await get("verify").click();
     assert.match(get("message").textContent,/校验通过/);
@@ -78,8 +78,23 @@ test("built offline UI: seven scenes, policies, patch replay, imports, errors, e
   await feed("baseDir",old);
   assert.equal(get("nChanged").textContent,"420");assert.equal(get("metrics").hidden,false);
   await get("verify").click();assert.match(get("message").textContent,/校验通过/);
+  // A second target-first comparison must never reuse an unrelated base.
+  assert.equal(get("reuseBaseOption").hidden,false);
+  await feed("targetDir",next);
+  assert.equal(get("oldFigure").hidden,true);
+  assert.equal(get("saveReplay").disabled,true);
+  assert.equal(get("savePatch").disabled,true);
+  assert.equal(get("verify").disabled,true);
+  assert.equal(get("reuseBaseOption").hidden,true);
+  await feed("baseDir",next);
+  assert.match(get("route").textContent,/跳过传输/);
+  get("reuseBase").checked=true;
+  await feed("targetDir",old);
+  assert.equal(get("nChanged").textContent,"420");
+  await get("verify").click();assert.match(get("message").textContent,/校验通过/);
   // Starting another project with an old version does not compare it with itself.
   await feed("baseDir",old);
+  assert.equal(get("reuseBase").checked,false);
   assert.equal(get("metrics").hidden,true);assert.equal(get("newFigure").hidden,true);
   assert.equal(get("saveBase").disabled,false);assert.equal(get("replacement").disabled,false);
   assert.equal(get("benchmark").disabled,true);assert.equal(get("saveReplay").disabled,true);
@@ -110,6 +125,55 @@ test("built offline UI: seven scenes, policies, patch replay, imports, errors, e
   assert.equal(get("sourceTag").textContent,"MoonBit 引擎");
   assert.equal(get("sprite").children.length,2);
   await get("verify").click();assert.match(get("message").textContent,/校验通过/);
+});
+
+test("grid demo recomputes pages and moves with the embedded engine",async()=>{
+  const {get}=await openStudio("?scene=grid");
+  assert.equal(get("gridControls").hidden,false);
+  assert.equal(get("gridResult").textContent,"实际移动 13 件 · 2 页 → 1 页");
+  for(const budget of [0,12,13,16]){
+    const button=get("gridBudgets").children.find(b=>b.dataset.budget===String(budget));
+    await button.click();
+    assert.equal(button["aria-pressed"],"true");
+    const expected=budget<13?"实际移动 0 件 · 2 页 → 2 页":"实际移动 13 件 · 2 页 → 1 页";
+    assert.equal(get("gridResult").textContent,expected);
+    assert.equal(get("saveReplay").disabled,true);
+    await get("verify").click();
+    assert.match(get("message").textContent,/校验通过/);
+  }
+  await get("scenarios").children[0].click();
+  assert.equal(get("gridControls").hidden,true);
+});
+
+test("mixed cards fit by rearranging additions alone and replay at each budget",async()=>{
+  const {get}=await openStudio("?scene=mixed");
+  const buttons=()=>get("gridBudgets").children;
+  assert.equal(get("gridResult").textContent,"实际移动 0 件 · 1 页 → 1 页");
+  for(const budget of [0,1,2]){
+    const button=buttons().find(b=>b.dataset.budget===String(budget));
+    await button.click();
+    assert.equal(button["aria-pressed"],"true");
+    assert.equal(get("gridResult").textContent,"实际移动 0 件 · 1 页 → "+(budget?1:2)+" 页");
+    await get("verify").click();
+    assert.match(get("message").textContent,/校验通过/);
+  }
+  await get("scenarios").children.find(b=>b.dataset.key==="grid").click();
+  assert.equal(buttons().map(b=>b.dataset.budget).join(","),"0,12,13,16");
+  assert.equal(get("gridResult").textContent,"实际移动 13 件 · 2 页 → 1 页");
+});
+
+test("large local update shows a certificate and hides it on unrelated scenes",async()=>{
+  const {get}=await openStudio("?scene=local");
+  assert.equal(get("layoutSummary").hidden,false);
+  assert.match(get("layoutSummary").textContent,/已证明最优.*默认 2 页，当前 1 页，下界 1 页/);
+  assert.equal(get("sprite").children.length,37);
+  await get("gridBudgets").children.find(b=>b.dataset.budget==="0").click();
+  assert.match(get("layoutSummary").textContent,/未证明最优.*默认 2 页，当前 2 页/);
+  await get("gridBudgets").children.find(b=>b.dataset.budget==="1").click();
+  await get("verify").click();
+  assert.match(get("message").textContent,/校验通过/);
+  await get("scenarios").children[0].click();
+  assert.equal(get("layoutSummary").hidden,true);
 });
 
 test("finds a sprite and locates its exact old and new bounds across pages",async()=>{

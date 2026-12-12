@@ -3,11 +3,13 @@
 /// overlap. Strip contained rectangles after splitting every intersecting one.
 fn reserve(free : Array[Rect], used : Rect) -> Array[Rect] {
   let split : Array[Rect] = []
+  let fragments : Array[Int32] = []
   for r in free {
     if !r.intersects(used) {
       split.push(r)
       continue
     }
+    let first = split.length()
     let right = r.x + r.w
     let bottom = r.y + r.h
     let ux = used.x + used.w
@@ -24,9 +26,25 @@ fn reserve(free : Array[Rect], used : Rect) -> Array[Rect] {
     if uy < bottom {
       split.push({ ..r, y: uy, h: bottom - uy, })
     }
+    for i in first..<split.length() {
+      fragments.push(i)
+    }
+  }
+  // An unchanged maximal rectangle cannot become contained in another
+  // unchanged one, or in a subset of a rectangle that was cut. Only test
+  // new fragments and keep the original order for deterministic traversal.
+  if fragments.is_empty() {
+    return split
   }
   let kept : Array[Rect] = []
-  for i, a in split {
+  let mut cursor = 0
+  for i in fragments {
+    while cursor < i {
+      kept.push(split[cursor])
+      cursor += 1
+    }
+    cursor = i + 1
+    let a = split[i]
     let mut redundant = false
     for j, b in split {
       if i != j && b.contains(a) && (!a.contains(b) || j < i) {
@@ -37,6 +55,10 @@ fn reserve(free : Array[Rect], used : Rect) -> Array[Rect] {
     if !redundant {
       kept.push(a)
     }
+  }
+  while cursor < split.length() {
+    kept.push(split[cursor])
+    cursor += 1
   }
   kept
 }
@@ -54,6 +76,7 @@ fn place(
   s : Sprite,
   w : Int32,
   h : Int32,
+  top_left~ : Bool = false,
 ) -> Placement {
   let mut best_page = pages.length()
   let mut bx = 0
@@ -67,8 +90,8 @@ fn place(
       }
       let dw = r.w - s.w
       let dh = r.h - s.h
-      let short = @cmp.minimum(dw, dh)
-      let long = @cmp.maximum(dw, dh)
+      let short = if top_left { 0 } else { @cmp.minimum(dw, dh) }
+      let long = if top_left { 0 } else { @cmp.maximum(dw, dh) }
       if short < best_short ||
         (
           short == best_short &&
@@ -116,6 +139,7 @@ fn arrange(
   anchors : Array[Placement],
   released : Map[String, Bool],
   page_limit : Int32,
+  top_left~ : Bool = false,
 ) -> Layout? {
   let pages : Array[Array[Rect]] = []
   let out : Array[Placement] = []
@@ -138,7 +162,7 @@ fn arrange(
     if pinned.contains(s.id) {
       continue
     }
-    let p = place(pages, s, w, h)
+    let p = place(pages, s, w, h, top_left~)
     if p.page >= page_limit {
       return None
     }
@@ -173,6 +197,19 @@ pub fn pack(
   previous : Layout?,
   move_budget~ : Int32 = 0,
 ) -> Result[Layout, String] {
+  pack_with_report(w, h, sprites, previous, move_budget~).map(r => r.layout)
+}
+
+///|
+/// Same placement rules as pack, with lower bounds, work counters and a
+/// certificate when all three components of the objective are proven.
+pub fn pack_with_report(
+  w : Int32,
+  h : Int32,
+  sprites : Array[Sprite],
+  previous : Layout?,
+  move_budget~ : Int32 = 0,
+) -> Result[PackReport, String] {
   if w <= 0 || h <= 0 || w > 16384 || h > 16384 {
     return Err("page dimensions must be in 1..16384")
   }
@@ -181,6 +218,9 @@ pub fn pack(
   }
   let required : Map[String, Sprite] = Map([])
   let mut area = 0L
+  let mut wide_height = 0L
+  let mut tall_width = 0L
+  let mut large = 0L
   for s in sprites {
     if s.id == "" || required.contains(s.id) {
       return Err("empty or duplicate sprite ID")
@@ -190,6 +230,15 @@ pub fn pack(
     }
     required[s.id] = s
     area += (s.w * s.h).to_int64()
+    if s.w > w / 2 {
+      wide_height += s.h.to_int64()
+    }
+    if s.h > h / 2 {
+      tall_width += s.w.to_int64()
+    }
+    if s.w > w / 2 && s.h > h / 2 {
+      large += 1L
+    }
   }
   let anchors : Array[Placement] = []
   if previous is Some(old) {
@@ -229,20 +278,58 @@ pub fn pack(
     }
   }
   let capacity = (w * h).to_int64()
-  let area_floor = (area + capacity - 1L) / capacity
-  if move_budget == 0 ||
-    anchors.is_empty() ||
-    stable.pages.to_int64() <= area_floor {
-    return Ok(stable)
-  }
-  let (min_pages, required_moves) = compaction_floor(
-    stable.pages,
-    anchors,
-    area_floor.to_int(),
-    move_budget,
+  // Rectangles wider than half the page must overlap horizontally, so
+  // their vertical spans on each page are disjoint. Likewise for tall
+  // rectangles. Items exceeding both halves each need a separate page.
+  let lower = @cmp.maximum(
+    @cmp.maximum((area + capacity - 1L) / capacity, large),
+    @cmp.maximum(
+      (wide_height + h.to_int64() - 1L) / h.to_int64(),
+      (tall_width + w.to_int64() - 1L) / w.to_int64(),
+    ),
   )
-  if min_pages == stable.pages {
-    return Ok(stable)
+  let (min_pages, required_moves) = if stable.pages.to_int64() <= lower ||
+    anchors.is_empty() {
+    (lower.to_int(), 0)
+  } else {
+    compaction_floor(stable.pages, anchors, lower.to_int(), move_budget)
+  }
+  if move_budget == 0 || anchors.is_empty() || min_pages == stable.pages {
+    let proof = if min_pages == stable.pages { "lower_bound" } else { "none" }
+    return Ok(
+      make_report(
+        stable,
+        stable.pages,
+        min_pages,
+        "stable",
+        proof,
+        0,
+        0L,
+        SearchStats::new(),
+      ),
+    )
+  }
+  if compact_grid(stable, min_pages) is Some(plan) {
+    let mut moves = 0
+    let mut cost = 0L
+    for p in anchors {
+      if p.page >= plan.pages {
+        moves += 1
+        cost += (p.w * p.h).to_int64()
+      }
+    }
+    return Ok(
+      make_report(
+        plan,
+        stable.pages,
+        plan.pages,
+        "grid",
+        "grid",
+        moves,
+        cost,
+        SearchStats::new(),
+      ),
+    )
   }
   Ok(
     compact(

@@ -94,12 +94,33 @@ def new_directory(dest):
             shutil.rmtree(tmp)
 
 
+def check_page_size(size):
+    # Image.new can create pages that Image.open will subsequently reject.
+    # Match Pillow's hard error threshold, leaving its warning policy intact.
+    limit = Image.MAX_IMAGE_PIXELS
+    width, height = size
+    if limit is not None and width * height > 2 * limit:
+        raise ValueError(f"page {width}x{height} exceeds Pillow's {2 * limit} pixel limit, "
+                         "use a smaller --page when packing")
+
+
+@contextmanager
+def open_png(source):
+    try:
+        with Image.open(source) as image:
+            if image.format != "PNG" or getattr(image, "n_frames", 1) != 1:
+                raise ValueError(f"expected a single-frame PNG: {getattr(source, 'name', source)}")
+            yield image
+    except Image.DecompressionBombError as exc:
+        raise ValueError(f"image exceeds Pillow's pixel limit: {exc}") from exc
+
+
 def read_rgba(stream, size):
     stream.seek(24)  # PNG IHDR bit depth, before Pillow converts to its image mode.
     bit_depth = int.from_bytes(stream.read(1), "big")
     stream.seek(0)
-    with Image.open(stream) as image:
-        if image.format != "PNG" or image.size != size or getattr(image, "n_frames", 1) != 1:
+    with open_png(stream) as image:
+        if image.size != size:
             raise ValueError(f"expected a single-frame PNG of size {size}")
         # Pillow clips 16-bit grayscale and truncates 16-bit RGB. A grayscale
         # transparency key below 8 bits also needs scaling along with the color.
@@ -115,6 +136,7 @@ def read_rgba(stream, size):
 
 def read_page(folder, plan, index):
     size = (plan["width"], plan["height"])
+    check_page_size(size)
     if index >= plan["pages"]:
         return Image.new("RGBA", size)
     with (folder / f"page-{index}.png").open("rb") as stream:

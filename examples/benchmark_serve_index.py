@@ -1,4 +1,4 @@
-"""Replay a simulated category removal on the real serve-index icon directory."""
+"""Replay two category filters on the real serve-index icon directory."""
 import argparse
 import json
 from pathlib import Path
@@ -49,30 +49,40 @@ def verify_delivery(old_dir, target, work):
     return {**result, "verified": True}
 
 
-def benchmark(module):
-    version = json.loads((module / "package.json").read_text(encoding="utf-8"))["version"]
-    icons = module / "public" / "icons"
+def measure_update(icons, kept, page_size, budget):
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         (root / "remaining").mkdir()
-        inputs = sorted(icons.glob("*.png"))
-        kept = [p for p in inputs if not p.name.startswith("page_white_")]
-        if not kept or len(kept) == len(inputs):
-            raise ValueError("expected serve-index public/icons with page_white_* PNGs")
         for path in kept:
             copy2(path, root / "remaining" / path.name)
-        old = bake(icons, root / "old", (64, 64))
+        old = bake(icons, root / "old", (page_size, page_size))
         policies = {}
-        for label, previous, budget in (("stable", old, 0), ("budget1", old, 1),
-                                       ("budget2", old, 2), ("rebuild", None, 0)):
+        for label, previous, moves in (
+            ("stable", old, 0),
+            (f"budget{budget - 1}", old, budget - 1),
+            (f"budget{budget}", old, budget),
+            ("rebuild", None, 0),
+        ):
             target = root / label
-            bake(root / "remaining", target, (64, 64), previous, move_budget=budget)
+            bake(root / "remaining", target, (page_size, page_size), previous, move_budget=moves)
             metrics = compare(root / "old", target)
             policies[label] = {k: metrics[k] for k in ("pages", "moved", "changed_pixels")}
-            if label in ("stable", "budget2"):
-                policies[label]["delivery"] = verify_delivery(root / "old", target, root / f"verify-{label}")
-        return dict(package="serve-index", version=version, source_icons=len(inputs),
-                    retained=len(kept), original_pages=old["pages"], policies=policies)
+            policies[label]["delivery"] = verify_delivery(root / "old", target, root / f"verify-{label}")
+        return dict(page_size=page_size, retained=len(kept), original_pages=old["pages"], policies=policies)
+
+
+def benchmark(module):
+    version = json.loads((module / "package.json").read_text(encoding="utf-8"))["version"]
+    icons = module / "public" / "icons"
+    inputs = sorted(icons.glob("*.png"))
+    white = [p for p in inputs if p.name.startswith("page_white_")]
+    others = [p for p in inputs if not p.name.startswith("page_white_")]
+    if not white or not others:
+        raise ValueError("expected serve-index public/icons with page_white_* PNGs")
+    # With 1.9.2, the trailing pages contain 2 and 16 surviving icons respectively.
+    return dict(package="serve-index", version=version, source_icons=len(inputs),
+                **measure_update(icons, others, 64, 2),
+                white_only=measure_update(icons, white, 96, 16))
 
 
 if __name__ == "__main__":

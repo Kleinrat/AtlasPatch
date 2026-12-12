@@ -16,7 +16,8 @@ except ModuleNotFoundError as exc:
     Image = None
 else:
     from pixels import changed_mask, patches
-    from atlas_io import layout, diff_layout, engine_session, load_manifest, read_page, read_rgba, write_manifest, new_directory
+    from atlas_io import (check_page_size, diff_layout, engine_request, engine_session, layout, load_manifest,
+                          new_directory, open_png, read_page, read_rgba, write_manifest)
     from delta import create_patch, apply_patch, deliver
 
 def get_assets(folder):
@@ -27,15 +28,13 @@ def get_assets(folder):
     files = {}
     for path in paths:
         name = path.relative_to(folder).as_posix()
-        with Image.open(path) as im:
-            if im.format != "PNG" or getattr(im, "n_frames", 1) != 1:
-                raise ValueError(f"expected a single-frame PNG: {name}")
+        with open_png(path) as im:
             sizes.append(dict(id=name, w=im.width, h=im.height))
         files[name] = path
     return sizes, files
 
 
-def bake(assets, dest, page=None, previous=None, move_budget=0):
+def bake(assets, dest, page=None, previous=None, move_budget=0, *, report=False):
     assets = assets.resolve()
     dest = dest.parent.resolve() / dest.name
     if dest == assets or assets in dest.parents:
@@ -45,7 +44,14 @@ def bake(assets, dest, page=None, previous=None, move_budget=0):
     if page is None:
         page = (previous["width"], previous["height"]) if previous else (256, 256)
     sizes, files = get_assets(assets)
-    plan = layout(*page, sizes, previous, move_budget)
+    if report:
+        details = engine_request("report", dict(width=page[0], height=page[1], sprites=sizes,
+                                                 previous=previous, move_budget=move_budget))
+        plan = details["layout"]
+    else:
+        plan = layout(*page, sizes, previous, move_budget)
+    if plan["pages"]:
+        check_page_size(page)
     with new_directory(dest) as temporary:
         by_page = [[] for _ in range(plan["pages"])]
         for p in plan["placements"]:
@@ -57,7 +63,7 @@ def bake(assets, dest, page=None, previous=None, move_budget=0):
                     canvas.paste(read_rgba(stream, (p["w"], p["h"])), (p["x"], p["y"]))
             canvas.save(temporary / f"page-{index}.png")
         write_manifest(temporary, plan)
-    return plan
+    return details if report else plan
 
 
 def comparable_sprites_by_page(plan, excluded_ids):
@@ -131,6 +137,7 @@ def main():
     pack.add_argument("output", type=Path)
     pack.add_argument("--previous", type=Path, help="previous output folder")
     pack.add_argument("--page", type=page_size, help="default 256x256, or previous page size")
+    pack.add_argument("--report", action="store_true", help="print the MoonBit layout and optimality report as JSON")
     pack.add_argument("--move-budget", type=int, default=0, metavar="N",
                       help="move at most N same-sized surviving sprites to save pages (default: 0)")
     diff = commands.add_parser("diff", help="compare actual PNG pixels and coordinates")
@@ -160,7 +167,10 @@ def main():
     ascii_json = (sys.stdout.encoding or "").lower() != "utf-8"
     if args.command == "pack":
         previous = load_manifest(args.previous) if args.previous else None
-        plan = bake(args.assets, args.output, args.page, previous, args.move_budget)
+        plan = bake(args.assets, args.output, args.page, previous, args.move_budget, report=args.report)
+        if args.report:
+            print(json.dumps(plan, ensure_ascii=ascii_json))
+            return
         print(f"{len(plan['placements'])} sprites, {plan['pages']} pages -> {args.output}")
     elif args.command == "patch":
         tile = int(args.tile) if args.tile.isdigit() else args.tile

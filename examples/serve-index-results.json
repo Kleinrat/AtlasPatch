@@ -2,6 +2,7 @@
   "package": "serve-index",
   "version": "1.9.2",
   "source_icons": 90,
+  "page_size": 64,
   "retained": 35,
   "original_pages": 6,
   "policies": {
@@ -23,7 +24,17 @@
     "budget1": {
       "pages": 6,
       "moved": 0,
-      "changed_pixels": 14065
+      "changed_pixels": 14065,
+      "delivery": {
+        "mode": "patch",
+        "bytes": 4109,
+        "patch_bytes": 4109,
+        "full_bytes": 17752,
+        "artifact": "update.atpatch",
+        "base": "c7273ca346f3c11ac43423b32e065a87600fa123ae2af15251fc6a7b2055d026",
+        "target": "af03c670d27d7ff63e3cffa9b2d0b0fa08299b0aed7ec61cf26ba9146d861fed",
+        "verified": true
+      }
     },
     "budget2": {
       "pages": 3,
@@ -43,7 +54,84 @@
     "rebuild": {
       "pages": 3,
       "moved": 2,
-      "changed_pixels": 14553
+      "changed_pixels": 14553,
+      "delivery": {
+        "mode": "patch",
+        "bytes": 4117,
+        "patch_bytes": 4117,
+        "full_bytes": 17121,
+        "artifact": "update.atpatch",
+        "base": "c7273ca346f3c11ac43423b32e065a87600fa123ae2af15251fc6a7b2055d026",
+        "target": "6bcf56ef93e5ab529ba732b4418e2f8fa60706dee17c70423b87a9948587e23f",
+        "verified": true
+      }
+    }
+  },
+  "white_only": {
+    "page_size": 96,
+    "retained": 55,
+    "original_pages": 3,
+    "policies": {
+      "stable": {
+        "pages": 3,
+        "moved": 0,
+        "changed_pixels": 8849,
+        "delivery": {
+          "mode": "patch",
+          "bytes": 5012,
+          "patch_bytes": 5012,
+          "full_bytes": 23213,
+          "artifact": "update.atpatch",
+          "base": "7f6c03e60dbd76465e998cde144a5da9cd9851c7906a0a62faa85cb7bb568185",
+          "target": "a7467eceb6442e597bf13b9509038bfc98a523b850c42e628ee6af8d87dc1b31",
+          "verified": true
+        }
+      },
+      "budget15": {
+        "pages": 3,
+        "moved": 0,
+        "changed_pixels": 8849,
+        "delivery": {
+          "mode": "patch",
+          "bytes": 5012,
+          "patch_bytes": 5012,
+          "full_bytes": 23213,
+          "artifact": "update.atpatch",
+          "base": "7f6c03e60dbd76465e998cde144a5da9cd9851c7906a0a62faa85cb7bb568185",
+          "target": "a7467eceb6442e597bf13b9509038bfc98a523b850c42e628ee6af8d87dc1b31",
+          "verified": true
+        }
+      },
+      "budget16": {
+        "pages": 2,
+        "moved": 16,
+        "changed_pixels": 12843,
+        "delivery": {
+          "mode": "patch",
+          "bytes": 10031,
+          "patch_bytes": 10031,
+          "full_bytes": 22467,
+          "artifact": "update.atpatch",
+          "base": "7f6c03e60dbd76465e998cde144a5da9cd9851c7906a0a62faa85cb7bb568185",
+          "target": "0638e945fa1299ad4886b6dc2002aea3090a31388f8f67a2110c362c96d419b4",
+          "verified": true
+        }
+      },
+      "rebuild": {
+        "pages": 2,
+        "moved": 55,
+        "changed_pixels": 20500,
+        "delivery": {
+          "mode": "full",
+          "bytes": 22174,
+          "patch_bytes": 22466,
+          "full_bytes": 22174,
+          "artifact": "atlas.zip",
+          "base": "7f6c03e60dbd76465e998cde144a5da9cd9851c7906a0a62faa85cb7bb568185",
+          "target": "fff28df89fc73c4b402bd8ce53b6f3f026c41f5382ca8dc5e3adb29a494394b1",
+          "verified": true
+        }
+      }
     }
   }
 }

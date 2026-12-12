@@ -6,10 +6,11 @@ import PNG from "../vendor/pngjs.cjs";
 import Zip from "../vendor/jszip.cjs";
 import {createKit} from "../src/atlas.mjs";
 import {samplePair,scenarios} from "../src/samples.mjs";
+import {layout_json} from "../../cli/engine.mjs";
 const kit=createKit(PNG,Zip),out=path.dirname(fileURLToPath(import.meta.url));
 const rows=["scenario,policy,base_pages,target_pages,changed_pixels,copied_pixels,rectangles,patch_bytes,full_zip_bytes,verified"];
 for(const s of scenarios){
-  const [base,target]=samplePair(kit,s.key),full=await kit.writeAtlas(target),auto=await kit.makePatch(base,target);
+  const [base,target]=samplePair(kit,s.key,layout_json),full=await kit.writeAtlas(target),auto=await kit.makePatch(base,target);
   for(const result of await kit.compare(base,target)){
     rows.push([s.key,result.policy,base.images.length,target.images.length,auto.changedPixels,result.copiedPixels,result.rectangles,
       result.bytes,full.length,result.verified].join(","));

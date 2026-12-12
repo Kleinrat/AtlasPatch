@@ -1,7 +1,7 @@
 {
   "atlaspatch": {
     "module": "Kleinrat/atlaspatch",
-    "version": "0.5.3"
+    "version": "0.6.0"
   },
   "baseline": {
     "module": "zmjknn/moon_binpack",

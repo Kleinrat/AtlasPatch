@@ -1,7 +1,7 @@
 // Without file arguments, keep the original JSON stdin/stdout protocol.
 import {readFileSync} from "node:fs";
 import {createInterface} from "node:readline";
-import {layout_json, diff_json, changes_json, regions_json} from "./engine.mjs";
+import {layout_json, layout_report_json, diff_json, changes_json, regions_json} from "./engine.mjs";
 
 function readManifest(filename) {
   const manifest = JSON.parse(readFileSync(filename, "utf8"));
@@ -12,7 +12,7 @@ function readManifest(filename) {
 }
 
 const [command = "pack", ...files] = process.argv.slice(2);
-const handlers = new Map([["pack", layout_json], ["diff", diff_json], ["changes", changes_json], ["regions", regions_json]]);
+const handlers = new Map([["pack", layout_json], ["report",layout_report_json], ["diff", diff_json], ["changes", changes_json], ["regions", regions_json]]);
 try {
   if (command === "stream" && files.length === 0) {
     // Python streams one page and strategy at a time through a single engine.
@@ -25,7 +25,7 @@ try {
     }
   } else {
     const run = handlers.get(command);
-    if (!run) throw new Error("Expected pack, diff, changes or regions");
+    if (!run) throw new Error("Expected pack, report, diff, changes or regions");
     if (files.length === 0) {
       process.stdout.write(run(readFileSync(0, "utf8")));
     } else {

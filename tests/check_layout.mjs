@@ -81,6 +81,25 @@ for(let trial=0;trial<200;trial++) {
 }
 console.log("200 seeded transitions × 5 budgets passed: occupancy, move budgets, stable fallback, deterministic ordering and nonincreasing page counts");
 
+// The last free slot can hold either a new sprite or a resized survivor.
+// Neither may consume the budget needed for the 13 anchors on page two.
+const icons = Array.from({length:32}, (_,i) => ({id:String(100+i), w:4, h:4}));
+const oldIcons = pack([...icons.slice(0,31), {id:"131", w:2, h:2}]);
+const survivors = icons.slice(14,29);
+const tailIds = oldIcons.placements.filter(p=>p.page===1 && survivors.some(s=>s.id===p.id)).map(p=>p.id);
+assert.equal(tailIds.length,13);
+for (const extra of ["new", "131"]) {
+  const sprites = [...survivors, {id:extra, w:4, h:4}];
+  for (const budget of [12,13,16]) {
+    const plan = pack(sprites,oldIcons,budget);
+    verify(plan,sprites);
+    const moves = expectedChanges(oldIcons,plan).filter(c=>c.moved && !c.resized);
+    assert.equal(plan.pages,budget<13 ? 2 : 1);
+    assert.deepEqual(moves.map(c=>c.id),budget<13 ? [] : tailIds);
+  }
+}
+console.log("Grid updates with an added or resized sprite respected the exact retirement budget");
+
 // Exercise external layouts independently of pack(), including invalid inputs
 // with enough sprites per page to use the sweep-line overlap check.
 const grid = Array.from({length:64},(_,i)=>({

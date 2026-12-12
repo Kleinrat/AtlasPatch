@@ -2,7 +2,7 @@
 # Run outside the example workspace so module resolution must use Mooncakes.
 set -eu
 root=$(CDPATH= cd "$(dirname "$0")/.." && pwd)
-version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' "$root/moon.mod")
+version=$(LC_ALL=C sed -n 's/^version = "\([^"]*\)"$/\1/p' "$root/moon.mod")
 test -n "$version"
 consumer=$(mktemp -d)
 trap 'rm -rf "$consumer"' 0
@@ -11,14 +11,16 @@ echo 'name = "example/atlaspatch-registry-consumer"' > moon.mod
 echo 'version = "0.1.0"' >> moon.mod
 moon add "Kleinrat/atlaspatch@$version"
 installed=.mooncakes/Kleinrat/atlaspatch
-grep -Fqx "version = \"$version\"" "$installed/moon.mod"
-grep -Fqx "moon add Kleinrat/atlaspatch@$version" "$installed/README.md"
+LC_ALL=C grep -Fqx "version = \"$version\"" "$installed/moon.mod"
+LC_ALL=C grep -Fqx "moon add Kleinrat/atlaspatch@$version" "$installed/README.md"
 
 # Copy both MoonBit snippets as a reader would, including the documented import.
 write_quickstart() {
   : > moon.pkg
   : > quickstart_test.mbt
-  awk '
+  # Match ASCII fences bytewise. A UTF-8 README need not be decodable
+  # under the caller's locale (e.g. macOS awk with zh_CN.GBK).
+  LC_ALL=C awk '
     /^```moonbit$/ { block++; reading = 1; next }
     /^```$/ { reading = 0; next }
     reading && block == 1 { print > "moon.pkg" }
@@ -35,5 +37,7 @@ moon test --target js --deny-warn
 moon test --target native --deny-warn
 
 cp "$root/examples/consumer/moon.pkg" "$root/examples/consumer/public_test.mbt" .
+LC_ALL=C grep -q 'pub fn pack_with_report(' "$installed/src/atlas/pkg.generated.mbti"
+cp "$root/examples/consumer/report_test.mbt" .
 moon test --target js --deny-warn
 moon test --target native --deny-warn

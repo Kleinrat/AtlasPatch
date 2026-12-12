@@ -41,6 +41,8 @@ test_release() {
 
   echo "3/6  Packaged engine and independent geometry oracle"
   "${ATLASPATCH_NODE:-node}" tests/check_layout.mjs
+  "${ATLASPATCH_NODE:-node}" tests/check_mixed.mjs
+  "${ATLASPATCH_NODE:-node}" tests/check_report.mjs
 
   echo "4/6  PNG baking and changed rectangles"
   python3 tests/test_pixels.py

@@ -1,0 +1,913 @@
+{
+  "engineSha256": [
+    "fdf0db2bb54a85a1e3b2fff2a861bc0f461c97f2a6ef85133ea197c8452a7f4c",
+    "360f0a9efe0f32fe87f867cd7bc57bb104fd28de1a6fb3c74f8c7beca781be54"
+  ],
+  "dense": [
+    {
+      "seed": 377213,
+      "total": 12,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 183,
+          "onePageOneMove": 0,
+          "extraPage": 117
+        },
+        {
+          "onePageZeroMoves": 291,
+          "onePageOneMove": 0,
+          "extraPage": 9
+        }
+      ],
+      "compared": {
+        "fewerPages": 108,
+        "samePages": 192,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 377213,
+      "total": 12,
+      "margin": 2,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 178,
+          "onePageOneMove": 0,
+          "extraPage": 122
+        },
+        {
+          "onePageZeroMoves": 294,
+          "onePageOneMove": 0,
+          "extraPage": 6
+        }
+      ],
+      "compared": {
+        "fewerPages": 116,
+        "samePages": 184,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 377213,
+      "total": 16,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 111,
+          "onePageOneMove": 0,
+          "extraPage": 189
+        },
+        {
+          "onePageZeroMoves": 276,
+          "onePageOneMove": 0,
+          "extraPage": 24
+        }
+      ],
+      "compared": {
+        "fewerPages": 165,
+        "samePages": 135,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 377213,
+      "total": 16,
+      "margin": 2,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 172,
+          "onePageOneMove": 0,
+          "extraPage": 128
+        },
+        {
+          "onePageZeroMoves": 294,
+          "onePageOneMove": 0,
+          "extraPage": 6
+        }
+      ],
+      "compared": {
+        "fewerPages": 122,
+        "samePages": 178,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 172813,
+      "total": 12,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 180,
+          "onePageOneMove": 0,
+          "extraPage": 120
+        },
+        {
+          "onePageZeroMoves": 287,
+          "onePageOneMove": 0,
+          "extraPage": 13
+        }
+      ],
+      "compared": {
+        "fewerPages": 107,
+        "samePages": 193,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 172813,
+      "total": 12,
+      "margin": 2,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 157,
+          "onePageOneMove": 0,
+          "extraPage": 143
+        },
+        {
+          "onePageZeroMoves": 293,
+          "onePageOneMove": 0,
+          "extraPage": 7
+        }
+      ],
+      "compared": {
+        "fewerPages": 136,
+        "samePages": 164,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 172813,
+      "total": 16,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 133,
+          "onePageOneMove": 0,
+          "extraPage": 167
+        },
+        {
+          "onePageZeroMoves": 270,
+          "onePageOneMove": 0,
+          "extraPage": 30
+        }
+      ],
+      "compared": {
+        "fewerPages": 137,
+        "samePages": 163,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 172813,
+      "total": 16,
+      "margin": 2,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 172,
+          "onePageOneMove": 0,
+          "extraPage": 128
+        },
+        {
+          "onePageZeroMoves": 298,
+          "onePageOneMove": 0,
+          "extraPage": 2
+        }
+      ],
+      "compared": {
+        "fewerPages": 126,
+        "samePages": 174,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 20261212,
+      "total": 12,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 162,
+          "onePageOneMove": 0,
+          "extraPage": 138
+        },
+        {
+          "onePageZeroMoves": 283,
+          "onePageOneMove": 0,
+          "extraPage": 17
+        }
+      ],
+      "compared": {
+        "fewerPages": 121,
+        "samePages": 179,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 20261212,
+      "total": 12,
+      "margin": 2,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 166,
+          "onePageOneMove": 0,
+          "extraPage": 134
+        },
+        {
+          "onePageZeroMoves": 292,
+          "onePageOneMove": 0,
+          "extraPage": 8
+        }
+      ],
+      "compared": {
+        "fewerPages": 126,
+        "samePages": 174,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 20261212,
+      "total": 16,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 145,
+          "onePageOneMove": 0,
+          "extraPage": 155
+        },
+        {
+          "onePageZeroMoves": 284,
+          "onePageOneMove": 0,
+          "extraPage": 16
+        }
+      ],
+      "compared": {
+        "fewerPages": 139,
+        "samePages": 161,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 20261212,
+      "total": 16,
+      "margin": 2,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 149,
+          "onePageOneMove": 0,
+          "extraPage": 151
+        },
+        {
+          "onePageZeroMoves": 293,
+          "onePageOneMove": 0,
+          "extraPage": 7
+        }
+      ],
+      "compared": {
+        "fewerPages": 144,
+        "samePages": 156,
+        "morePages": 0
+      }
+    }
+  ],
+  "boundary": [
+    {
+      "total": 32,
+      "feasible": {
+        "pages": 1,
+        "moved": 0
+      },
+      "observed": [
+        {
+          "pages": 2,
+          "moved": 0
+        },
+        {
+          "pages": 1,
+          "moved": 0
+        }
+      ]
+    },
+    {
+      "total": 33,
+      "feasible": {
+        "pages": 1,
+        "moved": 0
+      },
+      "observed": [
+        {
+          "pages": 2,
+          "moved": 0
+        },
+        {
+          "pages": 1,
+          "moved": 0
+        }
+      ]
+    },
+    {
+      "total": 37,
+      "feasible": {
+        "pages": 1,
+        "moved": 0
+      },
+      "observed": [
+        {
+          "pages": 2,
+          "moved": 0
+        },
+        {
+          "pages": 1,
+          "moved": 0
+        }
+      ]
+    }
+  ],
+  "real": {
+    "name": "Space Shooter Redux / PNG/Parts",
+    "images": 94,
+    "fixedReplaySourceImages": 63,
+    "distinctDimensions": 43,
+    "corpusSha256": "0d8f53c79f7cdf813ae12d43a066809a95fe723ff8cb5b588477f8add48601c4",
+    "sweep": [
+      {
+        "total": 12,
+        "trials": 94,
+        "counts": [
+          {
+            "onePage": 48,
+            "pages": 140,
+            "moved": 25
+          },
+          {
+            "onePage": 51,
+            "pages": 137,
+            "moved": 25
+          }
+        ],
+        "compared": {
+          "fewerPages": 3,
+          "samePages": 91,
+          "morePages": 0
+        }
+      },
+      {
+        "total": 16,
+        "trials": 94,
+        "counts": [
+          {
+            "onePage": 70,
+            "pages": 118,
+            "moved": 24
+          },
+          {
+            "onePage": 76,
+            "pages": 112,
+            "moved": 22
+          }
+        ],
+        "compared": {
+          "fewerPages": 6,
+          "samePages": 88,
+          "morePages": 0
+        }
+      },
+      {
+        "total": 32,
+        "trials": 94,
+        "counts": [
+          {
+            "onePage": 85,
+            "pages": 103,
+            "moved": 28
+          },
+          {
+            "onePage": 85,
+            "pages": 103,
+            "moved": 20
+          }
+        ],
+        "compared": {
+          "fewerPages": 0,
+          "samePages": 94,
+          "morePages": 0
+        }
+      },
+      {
+        "total": 33,
+        "trials": 94,
+        "counts": [
+          {
+            "onePage": 88,
+            "pages": 100,
+            "moved": 30
+          },
+          {
+            "onePage": 89,
+            "pages": 99,
+            "moved": 19
+          }
+        ],
+        "compared": {
+          "fewerPages": 1,
+          "samePages": 93,
+          "morePages": 0
+        }
+      }
+    ],
+    "rows": [
+      {
+        "sample": "fixed",
+        "total": 12,
+        "start": 0,
+        "removed": 3,
+        "added": 3,
+        "side": 192,
+        "targetArea": 29561,
+        "basePages": 2,
+        "baseSha256": "2e65db1e9073e30aac10128a093593f5e16aa17a1bb62569b86d65539dc30e6a",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 1,
+            "changedPixels": 8538,
+            "patchBytes": 9935,
+            "fullBytes": 22008,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 9935
+            },
+            "replaySha256": "fb1e06553be044c0d64243e5619b6db32be5f8bb50413960104c234ebbb70f75"
+          },
+          {
+            "pages": 1,
+            "moved": 1,
+            "changedPixels": 8538,
+            "patchBytes": 9935,
+            "fullBytes": 22008,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 9935
+            },
+            "replaySha256": "fb1e06553be044c0d64243e5619b6db32be5f8bb50413960104c234ebbb70f75"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 12,
+        "start": 31,
+        "removed": 3,
+        "added": 3,
+        "side": 200,
+        "targetArea": 29849,
+        "basePages": 2,
+        "baseSha256": "c5bf5b9478958535d17360e896ec296a728539611a2966f0c125b5755848076f",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 8423,
+            "patchBytes": 7759,
+            "fullBytes": 23646,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 7759
+            },
+            "replaySha256": "3b52d0316f1e7ca1fc53cc300b7702d5222163c55774b8a3e468a2e49e213286"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 8423,
+            "patchBytes": 7759,
+            "fullBytes": 23646,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 7759
+            },
+            "replaySha256": "3b52d0316f1e7ca1fc53cc300b7702d5222163c55774b8a3e468a2e49e213286"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 12,
+        "start": 62,
+        "removed": 3,
+        "added": 3,
+        "side": 192,
+        "targetArea": 29605,
+        "basePages": 1,
+        "baseSha256": "2a225afa45d7a16270b1259f60887bd414d3c3cc31b18278075290b1e40ccc59",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 8517,
+            "patchBytes": 9834,
+            "fullBytes": 23105,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 9834
+            },
+            "replaySha256": "a91312100638a52fd597c1be8e71f06a6094576a6f30c9be1b9bf98e55bc69b9"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 8517,
+            "patchBytes": 9834,
+            "fullBytes": 23105,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 9834
+            },
+            "replaySha256": "a91312100638a52fd597c1be8e71f06a6094576a6f30c9be1b9bf98e55bc69b9"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 16,
+        "start": 0,
+        "removed": 4,
+        "added": 4,
+        "side": 224,
+        "targetArea": 39387,
+        "basePages": 1,
+        "baseSha256": "46ac8af6d37fc699194eed286f1ca4369b1428cdfd963d1ba3e9e6d8c9e4fbb4",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 11858,
+            "patchBytes": 13780,
+            "fullBytes": 28746,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 13780
+            },
+            "replaySha256": "f09047856fa90a3b5d7fd342fe6f2ce97aa1998e0ead8223fbc13759953361a1"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 11858,
+            "patchBytes": 13780,
+            "fullBytes": 28746,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 13780
+            },
+            "replaySha256": "f09047856fa90a3b5d7fd342fe6f2ce97aa1998e0ead8223fbc13759953361a1"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 16,
+        "start": 31,
+        "removed": 4,
+        "added": 4,
+        "side": 224,
+        "targetArea": 38989,
+        "basePages": 1,
+        "baseSha256": "5115d0ce119ee458aedf5b4f62b0bc4c1346f1a703d492502b3c12f79a8f0934",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 6718,
+            "patchBytes": 9968,
+            "fullBytes": 31538,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 9968
+            },
+            "replaySha256": "c456c512ac2f61bc5e3259a77c6ed174a16b2e90e5e85a9a61b8a18972c65d7d"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 6718,
+            "patchBytes": 9968,
+            "fullBytes": 31538,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 9968
+            },
+            "replaySha256": "c456c512ac2f61bc5e3259a77c6ed174a16b2e90e5e85a9a61b8a18972c65d7d"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 16,
+        "start": 62,
+        "removed": 4,
+        "added": 4,
+        "side": 216,
+        "targetArea": 39134,
+        "basePages": 1,
+        "baseSha256": "39ebf729fbbfa03b45464f290d74ae41e2238b8d171b8b52355d7b130e0461be",
+        "results": [
+          {
+            "pages": 2,
+            "moved": 0,
+            "changedPixels": 9778,
+            "patchBytes": 11914,
+            "fullBytes": 28831,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 11914
+            },
+            "replaySha256": "7fcf40c72830eb35d705added33d75c9f1ee4acd0748559ba19dbecf3a028c9b"
+          },
+          {
+            "pages": 2,
+            "moved": 0,
+            "changedPixels": 9778,
+            "patchBytes": 11914,
+            "fullBytes": 28831,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 11914
+            },
+            "replaySha256": "7fcf40c72830eb35d705added33d75c9f1ee4acd0748559ba19dbecf3a028c9b"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 32,
+        "start": 0,
+        "removed": 8,
+        "added": 8,
+        "side": 304,
+        "targetArea": 77243,
+        "basePages": 1,
+        "baseSha256": "5bce1e5658ea46d4f3e7fc555f3f8bb682a5fa3a3c49c528074dabb7f0d59109",
+        "results": [
+          {
+            "pages": 2,
+            "moved": 0,
+            "changedPixels": 20268,
+            "patchBytes": 22920,
+            "fullBytes": 59440,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 22920
+            },
+            "replaySha256": "710c33f886daa2b017bf8ee3e5adfd86dd6669a8c2cce29dd5e1730eb1e2f231"
+          },
+          {
+            "pages": 2,
+            "moved": 0,
+            "changedPixels": 20268,
+            "patchBytes": 22920,
+            "fullBytes": 59440,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 22920
+            },
+            "replaySha256": "710c33f886daa2b017bf8ee3e5adfd86dd6669a8c2cce29dd5e1730eb1e2f231"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 32,
+        "start": 31,
+        "removed": 8,
+        "added": 8,
+        "side": 304,
+        "targetArea": 76589,
+        "basePages": 1,
+        "baseSha256": "65bdde34251ca46826792b534b6ae8c3fca03ffcc34cce341914f342086e56d5",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 1,
+            "changedPixels": 20650,
+            "patchBytes": 28605,
+            "fullBytes": 57969,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 28605
+            },
+            "replaySha256": "b46a121581e8167db22bf26e94f803e46bc055a6d5540b88954b728f5cfd560d"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 20065,
+            "patchBytes": 27399,
+            "fullBytes": 57971,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 27399
+            },
+            "replaySha256": "024235013f9f74bb463cc6800be51eecd5d1b6bb6e6cb821e5f3f60812b74434"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 32,
+        "start": 62,
+        "removed": 8,
+        "added": 8,
+        "side": 304,
+        "targetArea": 72189,
+        "basePages": 1,
+        "baseSha256": "e189a74c68e70abeeebb76145ac294fad07549d28b24f73899a26a79661bf7a7",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 13368,
+            "patchBytes": 17686,
+            "fullBytes": 51373,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 17686
+            },
+            "replaySha256": "2524ee04811d900d2c5fc05668e3f09f3fec8dfe85979ce433fa8abbae387738"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 13368,
+            "patchBytes": 17686,
+            "fullBytes": 51373,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 17686
+            },
+            "replaySha256": "2524ee04811d900d2c5fc05668e3f09f3fec8dfe85979ce433fa8abbae387738"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 33,
+        "start": 0,
+        "removed": 8,
+        "added": 8,
+        "side": 312,
+        "targetArea": 80753,
+        "basePages": 1,
+        "baseSha256": "fc35d5d27d672a05bb0a3cc5440907fdc6af498ee79b37aec525662c8cb97389",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 1,
+            "changedPixels": 21808,
+            "patchBytes": 28568,
+            "fullBytes": 60425,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 28568
+            },
+            "replaySha256": "920704714c855abab673355c6ac54422c7879fb72ecbc33238142f2803803f8b"
+          },
+          {
+            "pages": 1,
+            "moved": 1,
+            "changedPixels": 21808,
+            "patchBytes": 28568,
+            "fullBytes": 60425,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 28568
+            },
+            "replaySha256": "920704714c855abab673355c6ac54422c7879fb72ecbc33238142f2803803f8b"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 33,
+        "start": 31,
+        "removed": 8,
+        "added": 8,
+        "side": 312,
+        "targetArea": 77594,
+        "basePages": 1,
+        "baseSha256": "126a574827817fe8915e9c8f965630d41801debe7ab481349f56e7c082e5a691",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 1,
+            "changedPixels": 18872,
+            "patchBytes": 25178,
+            "fullBytes": 58687,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 25178
+            },
+            "replaySha256": "dea022378701aea71e5d4c8eb6ffed8427f76ed519720672fefc9e29746b1ccf"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 21690,
+            "patchBytes": 25472,
+            "fullBytes": 58492,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 25472
+            },
+            "replaySha256": "2d0c333a65bdd7d186dead31c9fbf24004619f075c7e2c10f1daf86d794c1592"
+          }
+        ]
+      },
+      {
+        "sample": "page-count-example",
+        "total": 33,
+        "start": 38,
+        "removed": 8,
+        "added": 8,
+        "side": 320,
+        "targetArea": 84699,
+        "basePages": 1,
+        "baseSha256": "be9128c1d5a4ab3ed75ec2b77a2def2242247166b90985df00789d2a782c0af5",
+        "results": [
+          {
+            "pages": 2,
+            "moved": 0,
+            "changedPixels": 24370,
+            "patchBytes": 27995,
+            "fullBytes": 63090,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 27995
+            },
+            "replaySha256": "8b466544c43b3d4b73471cd493fc2e06a714fb7797cace4ee8beb35abbb7626d"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 24739,
+            "patchBytes": 29568,
+            "fullBytes": 61845,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 29568
+            },
+            "replaySha256": "674197eb4654641643a9938204e5520b3d916398ffd170bf7f020654dac824ad"
+          }
+        ]
+      },
+      {
+        "sample": "fixed",
+        "total": 33,
+        "start": 62,
+        "removed": 8,
+        "added": 8,
+        "side": 304,
+        "targetArea": 75100,
+        "basePages": 1,
+        "baseSha256": "a791d40e0fc46786b8cecd38aff28eca44c97bc4363063b0d8869a267c174a4f",
+        "results": [
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 15127,
+            "patchBytes": 17316,
+            "fullBytes": 52591,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 17316
+            },
+            "replaySha256": "35fd52912f4c28911b6fa0082f9899ec72f6de6907330b71943a425cd4b222cd"
+          },
+          {
+            "pages": 1,
+            "moved": 0,
+            "changedPixels": 15127,
+            "patchBytes": 17316,
+            "fullBytes": 52591,
+            "delivery": {
+              "mode": "patch",
+              "bytes": 17316
+            },
+            "replaySha256": "35fd52912f4c28911b6fa0082f9899ec72f6de6907330b71943a425cd4b222cd"
+          }
+        ]
+      }
+    ]
+  }
+}

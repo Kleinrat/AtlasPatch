@@ -6,10 +6,10 @@ import PNG from "../studio/vendor/pngjs.cjs";
 import Zip from "../studio/vendor/jszip.cjs";
 import {createKit} from "../studio/src/atlas.mjs";
 import {samplePair,scenarios} from "../studio/src/samples.mjs";
-import {validate_json,regions_json} from "../cli/engine.mjs";
+import {layout_json,validate_json,regions_json} from "../cli/engine.mjs";
 
 const [action,root]=process.argv.slice(2),kit=createKit(PNG,Zip,validate_json,regions_json);
-const pairs=scenarios.map(s=>[s.key,...samplePair(kit,s.key)]);
+const pairs=scenarios.map(s=>[s.key,...samplePair(kit,s.key,layout_json)]);
 const ids=["😀.png","\uE000.png"];
 function transparentAtlas(delta) {
   const image=kit.blank(9,7);

@@ -29,6 +29,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--atlaspatch", type=Path, default=ROOT.parent, help="trusted AtlasPatch directory, source ZIP or bundled engine.mjs")
     parser.add_argument("--output", type=Path, default=ROOT / "AtlasPatch-Studio.html")
+    parser.add_argument("--candidate", action="store_true", help="mark this build as a local preview")
     args = parser.parse_args()
     engine = base64.b64encode(read_engine(args.atlaspatch)).decode("ascii")
     bundles = "\n".join("<script>\n" + escape_js((ROOT/"vendor"/f).read_text(encoding="utf-8")) + "\n</script>"
@@ -38,7 +39,8 @@ def main():
     if version is None:
         raise ValueError("Expected a semantic version in moon.mod")
     template = (ROOT/"web/index.template.html").read_text(encoding="utf-8")
-    html = template.replace("<!--VERSION-->", version[1]).replace("<!--BUNDLES-->", bundles)
+    label = version[1] + (" · 本地候选" if args.candidate else "")
+    html = template.replace("<!--VERSION-->", label).replace("<!--BUNDLES-->", bundles)
     notices = "\n\n".join(f.name+"\n"+f.read_text(encoding="utf-8") for f in sorted((ROOT/"vendor").glob("*-LICENSE")))
     notices += "\n"+(ROOT.parent/"LICENSE").read_text(encoding="utf-8")
     for f in sorted((ROOT.parent/"licenses").glob("*")):

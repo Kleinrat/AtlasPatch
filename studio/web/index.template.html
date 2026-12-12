@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><title>AtlasPatch Studio · 图集补丁工作台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23143e35'/%3E%3Cpath fill='%23a8da89' d='M3 3h4v10H3zM9 3h4v4H9zM9 9h4v4H9z'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f5f0;color:#22352f;font-family:"Inter",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5}
 header{background:#143e35;color:#fafcf7;border-bottom:4px solid #a8da89}header .inner{display:flex;align-items:center;gap:13px;min-height:65px}.inner,main{max-width:1280px;margin:auto;padding:0 clamp(16px,4vw,60px)}.logo{width:34px;height:34px;display:grid;grid-template-columns:repeat(2,1fr);gap:3px;transform:rotate(-7deg)}.logo i{background:#c3ed9e;border-radius:3px}.logo i:nth-child(3){opacity:.4}.logo i:nth-child(2){transform:translate(1px,-2px)}header b{font-size:22px;letter-spacing:-.8px}header small{color:#cae1d4;margin-left:auto}
@@ -12,8 +13,16 @@ button,select,label.button,input[type=number]{font:inherit;border:1px solid #b9c
 [hidden]{display:none!important}
 </style></head><body><header><div class="inner"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>AtlasPatch Studio</b><small>离线图集工具 · v<!--VERSION--></small></div></header><main>
 <section class="hero"><div><h1>图集补丁工作台</h1><p class="sub">比较两版纹理图集，定位变化，并在旧版上回放更新。</p></div><span class="tag" id="sourceTag">内置样例</span></section>
-<section class="box"><div class="bar"><h2>更新场景</h2><div class="controls"><input class="file" type="file" id="baseDir" webkitdirectory multiple><label class="button" for="baseDir">导入旧版目录</label><input class="file" type="file" id="targetDir" webkitdirectory multiple><label class="button" for="targetDir">导入新版目录</label></div></div>
-<div id="scenarios" class="tabs" aria-label="内置样例"></div><p class="hint" id="sceneNote"></p></section>
+<section class="box"><div class="bar"><h2>更新场景</h2><div class="controls">
+<label id="reuseBaseOption" hidden><input type="checkbox" id="reuseBase"> 沿用当前旧版</label>
+<input class="file" type="file" id="baseDir" webkitdirectory multiple><label class="button" for="baseDir">导入旧版目录</label>
+<input class="file" type="file" id="targetDir" webkitdirectory multiple><label class="button" for="targetDir">导入新版目录</label></div></div>
+<div id="scenarios" class="tabs" aria-label="内置样例"></div><p class="hint" id="sceneNote"></p>
+<div class="tabs" id="gridControls" hidden>
+  <span>移动预算</span><div class="controls" id="gridBudgets" role="group" aria-label="移动预算"></div>
+  <strong id="gridResult" role="status"></strong>
+</div>
+<p class="hint" id="layoutSummary" role="status" hidden></p></section>
 <section id="metrics" class="metrics" aria-label="包体比较"><div class="metric"><span>改变像素</span><strong id="nChanged">…</strong></div><div class="metric"><span>补丁包</span><strong id="nPatch">…</strong></div><div class="metric"><span>完整新版 ZIP</span><strong id="nFull">…</strong></div><div class="metric"><span>相较完整包</span><strong id="nRatio">…</strong></div></section>
 <section class="box"><div class="bar"><h2>图页对照</h2><div class="controls"><label>策略<select id="policy"><option value="auto">自适应</option><option value="8">8 px 分块</option><option value="16">16 px 分块</option><option value="32">32 px 分块</option><option value="full">整页</option></select></label><label>页<select id="page"></select></label><label>缩放<select id="zoom"><option value="fit">适应</option><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div>
 <div class="focus-panel" id="focusPanel" hidden><strong id="focusName"></strong><div class="controls"><button type="button" id="oldLocation"></button><button type="button" id="newLocation"></button><button type="button" id="clearFocus">取消定位</button></div></div>
@@ -23,7 +32,7 @@ button,select,label.button,input[type=number]{font:inherit;border:1px solid #b9c
 <div class="line"></div><div class="controls"><label>素材<select id="sprite"></select></label><input class="file" id="replacement" type="file" accept="image/png"><label class="button" for="replacement">替换为同尺寸 PNG</label></div></section>
 <section class="box"><h2>补丁与回放</h2><p class="hint">在旧版副本上应用补丁，并核对新版的布局及每一页的 RGBA 内容。</p><div class="actions"><button id="verify" class="primary">回放并校验</button><button id="savePatch">下载补丁</button><input class="file" id="patchFile" type="file" accept=".atpatch,.zip"><label class="button" for="patchFile">载入外部补丁</label></div><div class="actions"><button id="saveBest">下载建议更新</button><span id="route" class="hint"></span></div><div class="actions"><button id="saveBase">下载旧版 ZIP</button><button id="saveTarget">下载新版 ZIP</button><button id="saveReplay" disabled>下载回放结果</button></div><p id="message" role="status" aria-live="polite"></p><p class="hint" id="replayDetail"></p></section></div>
 <section class="box"><div class="bar"><h2>策略对照</h2><div class="controls"><button id="benchmark">比较五种策略</button><button id="saveReport" disabled>导出对照 CSV</button></div></div><p class="hint" id="benchHint">在当前两版图集上逐项生成补丁，并记录实际包体大小及写入面积。</p><div class="table-wrap" id="benchWrap" hidden><table><thead><tr><th>策略</th><th>补丁字节</th><th>写入像素</th><th>矩形数</th><th>回放</th></tr></thead><tbody id="benchRows"></tbody></table></div></section>
-<details class="box"><summary>接入自己的项目</summary><p>导入 v0.2 打包结果时，分别选择含有 <code>atlas.json</code> 和 <code>page-0.png</code> 等图页的旧版、新版目录，两个目录可按任意顺序载入，页尺寸须一致。只有一版时，可先导入旧版，再从素材列表中替换一张 PNG。</p>
+<details class="box"><summary>接入自己的项目</summary><p>分别选择含有 <code>atlas.json</code> 和 <code>page-0.png</code> 等图页的旧版、新版目录。页尺寸须一致，两版可按任意顺序载入。完成后再次导入目录会开始新一轮比较。要用同一个旧版比较多个新版，先勾选“沿用当前旧版”，再导入新版。只有一版时，可先导入旧版，再从素材列表中替换一张 PNG。</p>
 <p id="engineHint"></p><section id="packer" hidden><div class="actions"><label>页宽<input id="packW" type="number" min="1" max="16384" value="256"></label><label>页高<input id="packH" type="number" min="1" max="16384" value="256"></label><label>移动预算<input id="budget" type="number" min="0" value="0"></label><input class="file" id="rawOld" type="file" webkitdirectory multiple><label class="button" for="rawOld">打包旧版素材</label><input class="file" id="rawNew" type="file" webkitdirectory multiple><label class="button" for="rawNew">增量打包新版素材</label></div></section></details>
 </main>
 <!--BUNDLES-->
