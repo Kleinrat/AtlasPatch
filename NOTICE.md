@@ -6,7 +6,7 @@ AtlasPatch 的布局、PNG 适配、演示素材和测试在此项目中实现�
 
 Studio 与星港速递内附 pngjs 7.0.0、JSZip 3.10.1 的离线发行文件。依赖的版权及许可文本随附于 studio/vendor，HTML 构建也会嵌入这些文本及 MoonBit 标准库声明。
 
-Mooncakes 分发包包含 MoonBit 源码、公开接口、测试与包使用说明。GitHub 的完整发行包还包含上述命令行、Studio、星港速递和离线示例。Studio 的 pngjs.cjs 与 pngjs@7.0.0 发布的 browser.js 逐字节相同。其浏览器兼容组件与 Browserify 运行时代码的许可证随完整发行包提供，上游版本见 [pngjs 7.0.0 构建锁文件](https://github.com/pngjs/pngjs/blob/f1c25f943efa/yarn.lock)。[随包第三方许可证](https://github.com/Kleinrat/AtlasPatch/tree/v0.6.0/studio/vendor)
+Mooncakes 分发包包含 MoonBit 源码、公开接口、测试与包使用说明。GitHub 的完整发行包还包含上述命令行、Studio、星港速递和离线示例。Studio 的 pngjs.cjs 与 pngjs@7.0.0 发布的 browser.js 逐字节相同。其浏览器兼容组件与 Browserify 运行时代码的许可证随完整发行包提供，上游版本见 [pngjs 7.0.0 构建锁文件](https://github.com/pngjs/pngjs/blob/f1c25f943efa/yarn.lock)。[随包第三方许可证](https://github.com/Kleinrat/AtlasPatch/tree/v0.8.0/studio/vendor)
 
 ## serve-index 基准图标
 
@@ -15,3 +15,7 @@ Mooncakes 分发包包含 MoonBit 源码、公开接口、测试与包使用说�
 ## Kenney 混合尺寸基准素材
 
 [离线基准](benchmarks/mixed-layout.md)使用 Kenney Vleugels 的 [Space Shooter Redux](https://opengameart.org/content/space-shooter-redux)。`benchmarks/kenney-space-shooter-parts.zip` 保留原始 `PNG/Parts/` 目录的 94 张图片和原许可文件，按 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) 提供。这些素材只用于模拟更新和回放验证，Mooncakes 核心包不包含这些图片。
+
+## Git 变更看板
+
+`examples/git-board` 在安装时取得 [Lucide](https://www.npmjs.com/package/lucide) 和 [Sharp](https://www.npmjs.com/package/sharp)，不随项目分发依赖二进制。看板渲染使用 Lucide 图标，生成端随输出保存 Lucide 与 Feather 的 ISC 和 MIT 许可声明。Sharp 采用 Apache-2.0，底层图像处理库 [libvips](https://www.libvips.org/) 采用 LGPL-2.1-or-later。默认统计取自本仓库的三个版本。

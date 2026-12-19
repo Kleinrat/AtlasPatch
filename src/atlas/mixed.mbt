@@ -1,48 +1,4 @@
 ///|
-/// A separation (i, j, true) places i to the left of j. False puts i above j.
-/// Propagate the new edge together with all earlier choices. Positions only
-/// increase, so a bound violation is final. A change on pass N implies a
-/// positive cycle: a simple path through N items has at most N - 1 edges.
-fn propagate(
-  items : Array[Placement],
-  edges : Array[(Int32, Int32, Bool)],
-  pinned : Int32,
-  regions : Array[Rect],
-) -> Bool {
-  for _ in 0..<items.length() {
-    let mut changed = false
-    for (i, j, horizontal) in edges {
-      let a = items[i]
-      let b = items[j]
-      if horizontal {
-        if a.x + a.w <= b.x {
-          continue
-        }
-        if j < pinned ||
-          a.x + a.w + b.w > regions[j - pinned].x + regions[j - pinned].w {
-          return false
-        }
-        items[j] = { ..b, x: a.x + a.w, }
-      } else {
-        if a.y + a.h <= b.y {
-          continue
-        }
-        if j < pinned ||
-          a.y + a.h + b.h > regions[j - pinned].y + regions[j - pinned].h {
-          return false
-        }
-        items[j] = { ..b, y: a.y + a.h, }
-      }
-      changed = true
-    }
-    if !changed {
-      return true
-    }
-  }
-  false
-}
-
-///|
 /// For a target page count, keep the mandatory releases and sort optional
 /// ones by (count, area, mask). Increasing the budget only appends candidates.
 /// A released item may stay put: if so, a cheaper subset also admits that fit.
@@ -146,44 +102,119 @@ fn fit_mixed(
     stats.nodes += 1
     false
   }
-  let edges : Array[(Int32, Int32, Bool)] = []
-  fn separate(items : Array[Placement], pinned : Int32) -> Array[Placement]? {
-    if exhausted() || !propagate(items, edges, pinned, regions) {
-      return None
+  let placed : Array[Placement] = []
+  let trail : Array[(Int32, Placement)] = []
+  let horizontal : Array[(Int32, Int32)] = []
+  let vertical : Array[(Int32, Int32)] = []
+  // Adding a separation only shifts successors along its own axis.
+  // Record the previous coordinates for rollback and the earliest index
+  // that might now overlap. Every size is positive, so a path longer
+  // than the loose set must repeat a sprite and cannot be feasible.
+  fn shift(
+    from : Int32,
+    to : Int32,
+    right : Bool,
+    pinned : Int32,
+    left : Int32,
+  ) -> Int32 {
+    if left == 0 {
+      return -1
     }
-    // At the least coordinates allowed by the edges, any overlapping pair
-    // must satisfy one of four separations in every feasible completion.
-    for i in pinned..<items.length() {
-      let a = items[i]
+    let a = placed[from]
+    let b = placed[to]
+    let r = regions[to - pinned]
+    if right {
+      let x = a.x + a.w
+      if x <= b.x {
+        return to
+      }
+      if x + b.w > r.x + r.w {
+        return -1
+      }
+      placed[to] = { ..b, x, }
+    } else {
+      let y = a.y + a.h
+      if y <= b.y {
+        return to
+      }
+      if y + b.h > r.y + r.h {
+        return -1
+      }
+      placed[to] = { ..b, y, }
+    }
+    trail.push((to, b))
+    let mut first = to
+    let edges = if right { horizontal } else { vertical }
+    for (source, target) in edges {
+      if source == to {
+        let changed = shift(to, target, right, pinned, left - 1)
+        if changed < 0 {
+          return -1
+        }
+        first = @cmp.minimum(first, changed)
+      }
+    }
+    first
+  }
+  fn separate(pinned : Int32, first : Int32) -> Array[Placement]? {
+    // Pairs before the earliest shift are unchanged and already disjoint.
+    for i in first..<placed.length() {
+      let a = placed[i]
       for j in 0..<i {
-        let b = items[j]
-        if a.page != b.page || !a.rect().intersects(b.rect()) {
+        let b = placed[j]
+        if a.page != b.page ||
+          a.x >= b.x + b.w ||
+          b.x >= a.x + a.w ||
+          a.y >= b.y + b.h ||
+          b.y >= a.y + a.h {
           continue
         }
-        for edge in [(j, i, true), (j, i, false), (i, j, true), (i, j, false)] {
-          if edge.1 < pinned {
-            continue
+        // As before, move i right or down, then j right or down if free.
+        let count = if j < pinned { 2 } else { 4 }
+        for d in 0..<count {
+          if exhausted() {
+            return None
           }
-          edges.push(edge)
-          let result = separate(items.copy(), pinned)
-          ignore(edges.pop())
-          if result is Some(_) {
-            return result
+          let from = if d < 2 { j } else { i }
+          let to = if d < 2 { i } else { j }
+          let right = (d & 1) == 0
+          let edges = if right { horizontal } else { vertical }
+          let mark = trail.length()
+          // A pin never shifts and its lower bound holds in every child.
+          if from >= pinned {
+            edges.push((from, to))
+          }
+          let changed = shift(from, to, right, pinned, regions.length())
+          if changed >= 0 {
+            let result = separate(pinned, changed)
+            if result is Some(_) {
+              return result
+            }
+          }
+          if from >= pinned {
+            ignore(edges.pop())
+          }
+          while trail.length() > mark {
+            let (k, old) = trail.pop().unwrap()
+            placed[k] = old
           }
         }
         return None
       }
     }
-    Some(items)
+    Some(placed.copy())
   }
   let space = available.copy()
-  let placed : Array[Placement] = []
   fn assign(pending : Array[Sprite], i : Int32) -> Array[Placement]? {
     if exhausted() {
       return None
     }
     if i == pending.length() {
-      return separate(placed.copy(), placed.length() - i)
+      if exhausted() {
+        return None
+      }
+      let pinned = placed.length() - i
+      return separate(pinned, pinned)
     }
     let s = pending[i]
     let area = s.w * s.h

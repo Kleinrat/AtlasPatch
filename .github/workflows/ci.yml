@@ -29,10 +29,23 @@ jobs:
         run: sh scripts/verify.sh build
       - name: Test core, distributed engine, PNGs and offline Studio
         run: sh scripts/verify.sh test
+      - name: Rebuild the Git board and reject blank card labels
+        run: |
+          npm ci --ignore-scripts --prefix examples/git-board
+          python3 examples/git-board/board.py "$RUNNER_TEMP/git-board"
+          python3 examples/git-board/board.py --test-labels "$RUNNER_TEMP/git-board/reader/2/board.png"
       - name: Check dense layouts and Kenney PNG replay with the distributed engine
         run: node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json > "$RUNNER_TEMP/atlas-benchmark.json"
       - name: Deliver the bundled sample with the Python CLI
         run: python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after
+      # Keep both offline pages on the same distributed engine. Rebuilding
+      # with a newer compiler below must not change only the game on Pages.
+      - name: Stage the two verified offline pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p "$RUNNER_TEMP/atlas-pages"
+          cp studio/AtlasPatch-Arcade.html "$RUNNER_TEMP/atlas-pages/arcade.html"
+          cp studio/AtlasPatch-Studio.html "$RUNNER_TEMP/atlas-pages/index.html"
       - name: Rebuild compiler output and verify its public interface
         run: |
           sh scripts/build.sh
@@ -43,12 +56,6 @@ jobs:
           python3 tests/test_planner.py
           python3 studio/build.py --arcade
           node --test studio/tests/arcade.test.mjs
-      - name: Prepare verified Studio for Pages
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: |
-          mkdir -p "$RUNNER_TEMP/atlas-pages"
-          cp studio/AtlasPatch-Arcade.html "$RUNNER_TEMP/atlas-pages/arcade.html"
-          cp studio/AtlasPatch-Studio.html "$RUNNER_TEMP/atlas-pages/index.html"
       - name: Upload Studio
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
@@ -72,6 +79,13 @@ jobs:
           bash "$RUNNER_TEMP/install-moonbit.sh"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
           python3 -m pip install -r requirements.txt
+      - name: Package under a legacy console encoding with a Unicode output path
+        env:
+          PYTHONIOENCODING: gbk
+        run: |
+          python3 scripts/package.py "$RUNNER_TEMP/atlas-🚀"
+          cd "$RUNNER_TEMP/atlas-🚀"
+          sha256sum -c SHA256SUMS
       - name: Confirm the documented minimum interpreter
         run: python3 -c "import sys, PIL; assert sys.version_info[:2] == (3, 9); print(sys.version, 'Pillow', PIL.__version__)"
       - name: Check compiler version and MoonBit sources
@@ -102,11 +116,13 @@ jobs:
       - name: Pack PNGs and verify pixel updates
         run: python tests/test_pixels.py
       - name: Replay patches across Python and Studio
-        run: |
-          python tests/test_delta.py
-          python tests/test_planner.py
-          python studio/build.py --arcade
-          node --test studio/tests/arcade.test.mjs
+        run: python tests/test_delta.py
+      - name: Check planner limits and pixel reuse
+        run: python tests/test_planner.py
+      - name: Build offline Arcade
+        run: python studio/build.py --arcade
+      - name: Test offline Arcade
+        run: node --test studio/tests/arcade.test.mjs
 
   publish-studio:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

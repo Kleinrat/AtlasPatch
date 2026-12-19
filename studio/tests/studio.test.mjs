@@ -6,6 +6,7 @@ import vm from "node:vm";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import Zip from "../vendor/jszip.cjs";
+import PNG from "../vendor/pngjs.cjs";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.style={};this.value="";this.classList={toggle(){}};}
@@ -13,13 +14,14 @@ class Element {
   setAttribute(key,value){this[key]=value;}
   querySelectorAll(tag){return this.children.filter(el=>el.tag===tag);}
   replaceChildren(...els){this.children=els;if(els[0]?.tag==="option")this.value=els[0].value;}
-  getContext(){return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},strokeRect(){}};}
+  getContext(){return {createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData(){},strokeRect(){},
+    fillRect:(...rect)=>{this.lastFill=rect;}};}
   scrollIntoView(){}
   focus(){this.focused=true;}
   remove(){}
   click(){return this.onclick?.();}
 }
-async function openStudio(search=""){
+async function openStudio(search="",duringStartup){
   const html=await fs.readFile(path.join(root,"AtlasPatch-Studio.html"),"utf8");
   const scripts=[...html.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)].map(m=>m[1]);
   assert.equal(scripts.length,3);
@@ -41,9 +43,24 @@ async function openStudio(search=""){
     Option:class extends Element{constructor(label,value){super("option");this.textContent=label;this.value=value;}}});
   vm.runInContext("globalThis.window=globalThis;globalThis.self=globalThis",context);
   for(const lib of scripts.slice(0,2))vm.runInContext(lib,context);
-  await vm.runInContext("(async()=>{"+scripts[2].replace(/^export (?=function|const)/gm,"")+"})()",context,{importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
+  const ready=vm.runInContext("(async()=>{"+scripts[2].replace(/^export (?=function|const)/gm,"")+"})()",context,{importModuleDynamically:vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
+  duringStartup?.(get);
+  await ready;
   return {get,downloads,context};
 }
+test("import, replay and download wait for the first atlas while the engine loads",async()=>{
+  const actions=["savePatch","saveTarget","saveBase","saveBest","verify","benchmark","policy",
+    "replacement","patchFile","baseDir","targetDir","reuseBase","rawOld","rawNew"];
+  const {get,downloads}=await openStudio("",read=>{
+    for(const id of [...actions,"saveReport","saveReplay"])assert.equal(read(id).disabled,true,id);
+    assert.match(read("message").textContent,/载入/);
+  });
+  for(const id of actions)assert.equal(get(id).disabled,false,id);
+  assert.equal(get("saveReport").disabled,true);
+  assert.equal(get("saveReplay").disabled,true);
+  get("savePatch").click();
+  assert.ok(downloads.get("update.atpatch").size>0);
+});
 test("built offline UI: all scenes, policies, patch replay, imports, errors, exports",async()=>{
   const {get,downloads,context}=await openStudio();
   assert.equal(get("packer").hidden,false);
@@ -65,6 +82,15 @@ test("built offline UI: all scenes, policies, patch replay, imports, errors, exp
   }
   const feed=(id,fs)=>get(id).onchange({target:{files:fs,value:"selected"}});
   const old=await files("base-atlas.zip"),next=await files("target-atlas.zip");
+  const pixel=old.find(f=>f.name==="page-0.png");
+  const page=PNG.PNG.sync.read(Buffer.from(await pixel.arrayBuffer()));
+  page.data[0]^=1;
+  const single=PNG.PNG.sync.write(page);
+  get("policy").value="auto";
+  await feed("baseDir",old);
+  await feed("targetDir",old.map(f=>f===pixel?{...f,arrayBuffer:async()=>Uint8Array.from(single).buffer}:f));
+  assert.deepEqual(get("heat").lastFill,[0,0,1,1]);
+  await get("scenarios").children[0].click();
   // Opening a new atlas first must leave the sample behind. A failed old import
   // must retain that pending target until the matching old directory is read.
   await feed("targetDir",next);
@@ -125,6 +151,27 @@ test("built offline UI: all scenes, policies, patch replay, imports, errors, exp
   assert.equal(get("sourceTag").textContent,"MoonBit 引擎");
   assert.equal(get("sprite").children.length,2);
   await get("verify").click();assert.match(get("message").textContent,/校验通过/);
+});
+
+test("a cross-page replacement names the old-slot strategy in the visible report",async()=>{
+  const {get}=await openStudio();
+  const feed=(id,files)=>get(id).onchange({target:{files,value:"selected"}});
+  const file=(name,bytes)=>({name,webkitRelativePath:"dir/"+name,arrayBuffer:async()=>Uint8Array.from(bytes).buffer});
+  const png=(name,width,height)=>file(name,PNG.PNG.sync.write(new PNG.PNG({width,height})));
+  const layout={width:8,height:4,pages:2,placements:[
+    {id:"pin.png",page:0,x:0,y:0,w:4,h:4},
+    {id:"old1.png",page:0,x:4,y:2,w:4,h:2},
+    {id:"old2.png",page:0,x:4,y:0,w:4,h:2},
+    {id:"tail.png",page:1,x:4,y:2,w:4,h:2}
+  ]};
+  await feed("baseDir",[file("atlas.json",Buffer.from(JSON.stringify({format:"atlaspatch/1",layout}))),
+    png("page-0.png",8,4),png("page-1.png",8,4)]);
+  get("budget").value="1";
+  await feed("rawNew",[png("pin.png",4,4),png("tail.png",4,2),png("new.png",4,2)]);
+  assert.equal(get("layoutSummary").hidden,false);
+  assert.match(get("layoutSummary").textContent,/复用旧空位.*默认 2 页，当前 1 页/);
+  await get("verify").click();
+  assert.match(get("message").textContent,/校验通过/);
 });
 
 test("grid demo recomputes pages and moves with the embedded engine",async()=>{

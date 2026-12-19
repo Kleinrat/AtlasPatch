@@ -1,4 +1,19 @@
 ///|
+test "relaxing the call limit keeps a cheaper column partition" {
+  let runs : Array[TileRun] = []
+  for row in [0, 2, 4, 6, 8] {
+    for x in [0, 5] {
+      runs.push({ row, start: x, end: x + 1, })
+    }
+  }
+  for cap in [2, 3, 4, 5, 32, 2147483647] {
+    let p = plan_uploads(24, 36, 4, runs, max_calls=cap).unwrap()
+    assert_eq(p.bytes, 1152L)
+    assert_eq(p.regions.length(), 2)
+  }
+}
+
+///|
 test "upload batches cover all 512 clipped masks at every tested call price" {
   for mask in 0..<512 {
     let runs : Array[TileRun] = []
@@ -62,4 +77,37 @@ test "transfer cost merges small gaps but keeps far-apart pixels separate" {
   assert_true(plan_uploads(8, 9, 1, [], max_calls=0) is Err(_))
   assert_true(plan_uploads(8, 9, 1, [], call_cost=-1) is Err(_))
   assert_true(plan_uploads(8, 9, 1, runs) is Err(_))
+}
+
+///|
+test "a two-call ceiling need not force one bounding upload" {
+  let runs : Array[TileRun] = [
+    { row: 0, start: 0, end: 1, },
+    { row: 0, start: 99, end: 100, },
+    { row: 2, start: 0, end: 1, },
+    { row: 2, start: 99, end: 100, },
+  ]
+  let plan = plan_uploads(100, 3, 1, runs, call_cost=0, max_calls=2).unwrap()
+  assert_eq(plan.bytes, 24L)
+  assert_eq(plan.regions.length(), 2)
+  assert_eq(
+    plan_uploads(100, 3, 1, runs, call_cost=1200, max_calls=2).unwrap().regions.length(),
+    1,
+  )
+}
+
+///|
+test "bounded partitions can separate columns even for long interleaved runs" {
+  for rows in [5, 31, 49, 2049] {
+    let runs : Array[TileRun] = []
+    for i in 0..<rows {
+      for x in [0, 255] {
+        runs.push({ row: i * 2, start: x, end: x + 1, })
+      }
+    }
+    let h = 2 * rows - 1
+    let plan = plan_uploads(256, h, 1, runs, call_cost=0, max_calls=2).unwrap()
+    assert_eq(plan.bytes, 8L * h.to_int64())
+    assert_eq(plan.regions.length(), 2)
+  }
 }

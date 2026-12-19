@@ -79,7 +79,12 @@ function renderPage(){
   }
   const ctx=draw("heat",heat);
   const summary=delta.summaries[i];ctx.strokeStyle="#70ffaf";ctx.lineWidth=1;
-  for(const r of summary?.rects||[])ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);
+  for(const r of summary?.rects||[]){
+    if(r.w===1||r.h===1){
+      ctx.fillStyle=ctx.strokeStyle;
+      ctx.fillRect(r.x,r.y,r.w,r.h);
+    }else ctx.strokeRect(r.x+.5,r.y+.5,r.w-1,r.h-1);
+  }
   $("pageStats").textContent=summary?summary.mode+" · "+fmt(summary.changed)+" 个变化像素 · "+summary.rects.length+" 个矩形":"空图集";
 }
 function renderItems(){
@@ -138,12 +143,12 @@ function render(){
   const audit=kit.packReport(target);
   $("layoutSummary").hidden=!audit;
   if(audit){
-    const methods={stable:"默认排布",grid:"网格填空",rebuild:"全量重排",release:"局部解锁",
-      exact_cover:"精确覆盖",constraints:"位置约束搜索",height_top_left:"高度优先，靠上靠左",long_side_fit:"长边优先，短边适配",height_fit:"高度优先，短边适配"};
+    const methods={stable:"默认排布",grid:"网格填空",slots:"复用旧空位",rebuild:"全量重排",release:"局部解锁",
+      exact_cover:"精确覆盖",corners:"空闲矩形角点搜索",constraints:"位置约束搜索",height_top_left:"高度优先，靠上靠左",long_side_fit:"长边优先，短边适配",height_fit:"高度优先，短边适配"};
     const proofs={lower_bound:"达到下界",grid:"网格容量",exhaustive:"完整搜索"};
     const verdict=audit.optimal?"已证明最优（"+proofs[audit.proof]+"）":"未证明最优";
     const stop=audit.node_limit_hit||audit.region_limit_hit||audit.cover_limit_hit?" · 部分搜索达到上限":"";
-    $("layoutSummary").textContent=verdict+" · "+methods[audit.strategy]+" · 默认 "+audit.stable_pages+
+    $("layoutSummary").textContent=verdict+" · "+(methods[audit.strategy]??audit.strategy)+" · 默认 "+audit.stable_pages+
       " 页，当前 "+target.layout.pages+" 页，下界 "+audit.page_lower_bound+" 页 · 旧图移动面积 "+
       fmt(Number(audit.moved_area))+" 像素 · "+audit.trials+" 次试排 · "+fmt(audit.search_nodes)+" 个搜索节点"+(audit.cover_nodes?"（含精确覆盖 "+fmt(audit.cover_nodes)+" 个）":"")+stop;
   }
@@ -184,10 +189,12 @@ function enable(){
   $("benchmark").disabled=!paired;
   $("saveReport").disabled=!report;
 }
+function lockActions(){
+  for(const id of [...controls,...importControls,"policy","replacement","patchFile","benchmark","saveReport"])$(id).disabled=true;
+}
 async function update(prepare,success){
   const ticket=++revision,policy=$("policy").value;
-  $("saveReport").disabled=true;$("benchmark").disabled=true;
-  for(const id of [...controls,...importControls,"policy","replacement","patchFile"])$(id).disabled=true;
+  lockActions();
   message("正在读取图集…");
   try{
     const state=await prepare();
@@ -307,6 +314,9 @@ for(const [id,incr] of [["rawOld",false],["rawNew",true]]){
     return {...state,note:state.note+" · 移动预算 "+budget+" · 页面 "+w+" × "+h};
   }));
 }
+// The document can receive clicks while the embedded engine import is pending.
+lockActions();
+message("正在载入工作台…");
 if(typeof EMBEDDED_ENGINE==="string"&&EMBEDDED_ENGINE){
   try{const core=await import("data:text/javascript;base64,"+EMBEDDED_ENGINE);
     engineFn=core.layout_report_json??core.layout_json;

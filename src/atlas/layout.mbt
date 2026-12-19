@@ -1,64 +1,41 @@
 ///|
-/// Reserve a rectangle in the MaxRects free list. The leftover rectangles can
-/// overlap. Strip contained rectangles after splitting every intersecting one.
+/// Clip maximal free rectangles in their original traversal order.
+/// A fragment is redundant exactly when a second *original* rectangle
+/// contains it. If that rectangle also gets clipped, its piece on the
+/// same side of the cut still contains the fragment. Equality would mean
+/// the two originals agree on three sides and one contained the other,
+/// impossible in the maximal list built from fresh().
 fn reserve(free : Array[Rect], used : Rect) -> Array[Rect] {
-  let split : Array[Rect] = []
-  let fragments : Array[Int32] = []
-  for r in free {
-    if !r.intersects(used) {
-      split.push(r)
-      continue
-    }
-    let first = split.length()
-    let right = r.x + r.w
-    let bottom = r.y + r.h
-    let ux = used.x + used.w
-    let uy = used.y + used.h
-    if r.x < used.x {
-      split.push({ ..r, w: used.x - r.x, })
-    }
-    if ux < right {
-      split.push({ ..r, x: ux, w: right - ux, })
-    }
-    if r.y < used.y {
-      split.push({ ..r, h: used.y - r.y, })
-    }
-    if uy < bottom {
-      split.push({ ..r, y: uy, h: bottom - uy, })
-    }
-    for i in first..<split.length() {
-      fragments.push(i)
-    }
-  }
-  // An unchanged maximal rectangle cannot become contained in another
-  // unchanged one, or in a subset of a rectangle that was cut. Only test
-  // new fragments and keep the original order for deterministic traversal.
-  if fragments.is_empty() {
-    return split
-  }
-  let kept : Array[Rect] = []
-  let mut cursor = 0
-  for i in fragments {
-    while cursor < i {
-      kept.push(split[cursor])
-      cursor += 1
-    }
-    cursor = i + 1
-    let a = split[i]
-    let mut redundant = false
-    for j, b in split {
-      if i != j && b.contains(a) && (!a.contains(b) || j < i) {
-        redundant = true
-        break
+  let kept : Array[Rect] = Array(capacity=free.length() + 3)
+  fn emit(i : Int32, piece : Rect) -> Unit {
+    for j, other in free {
+      if i != j && other.contains(piece) {
+        return
       }
     }
-    if !redundant {
-      kept.push(a)
-    }
+    kept.push(piece)
   }
-  while cursor < split.length() {
-    kept.push(split[cursor])
-    cursor += 1
+  let ux = used.x + used.w
+  let uy = used.y + used.h
+  for i, r in free {
+    if !r.intersects(used) {
+      kept.push(r)
+      continue
+    }
+    let right = r.x + r.w
+    let bottom = r.y + r.h
+    if r.x < used.x {
+      emit(i, { ..r, w: used.x - r.x, })
+    }
+    if ux < right {
+      emit(i, { ..r, x: ux, w: right - ux, })
+    }
+    if r.y < used.y {
+      emit(i, { ..r, h: used.y - r.y, })
+    }
+    if uy < bottom {
+      emit(i, { ..r, y: uy, h: bottom - uy, })
+    }
   }
   kept
 }
@@ -73,6 +50,7 @@ fn fresh(w : Int32, h : Int32) -> Array[Rect] {
 /// An existing page always wins over allocating a new one.
 fn place(
   pages : Array[Array[Rect]],
+  first_open : Int32,
   s : Sprite,
   w : Int32,
   h : Int32,
@@ -83,8 +61,8 @@ fn place(
   let mut by = 0
   let mut best_short = 65536
   let mut best_long = 65536
-  for page, slots in pages {
-    for r in slots {
+  for page in first_open..<pages.length() {
+    for r in pages[page] {
       if r.w < s.w || r.h < s.h {
         continue
       }
@@ -112,6 +90,10 @@ fn place(
         best_short = short
         best_long = long
       }
+    }
+    // Pages are visited in order. Later pages lose even a perfect tie.
+    if best_short == 0 && best_long == 0 {
+      break
     }
   }
   if best_page == pages.length() {
@@ -158,11 +140,16 @@ fn arrange(
     out.push(p)
     pinned[p.id] = true
   }
+  let mut first_open = 0
   for s in ordered {
     if pinned.contains(s.id) {
       continue
     }
-    let p = place(pages, s, w, h, top_left~)
+    // Reservations can only remove space, so a full prefix never reopens.
+    while first_open < pages.length() && pages[first_open].is_empty() {
+      first_open += 1
+    }
+    let p = place(pages, first_open, s, w, h, top_left~)
     if p.page >= page_limit {
       return None
     }
@@ -181,6 +168,21 @@ fn sprites_by_area(sprites : Array[Sprite]) -> Array[Sprite] {
       a.id.lexical_compare(b.id)
     } else {
       delta
+    }
+  })
+  ordered
+}
+
+///|
+fn sprites_by_height(sprites : Array[Sprite]) -> Array[Sprite] {
+  let ordered = sprites.copy()
+  ordered.sort_by((a, b) => {
+    if a.h != b.h {
+      b.h - a.h
+    } else if a.w != b.w {
+      b.w - a.w
+    } else {
+      a.id.lexical_compare(b.id)
     }
   })
   ordered
@@ -255,6 +257,20 @@ pub fn pack_with_report(
     }
   }
   anchors.sort_by((a, b) => a.id.lexical_compare(b.id))
+  let capacity = (w * h).to_int64()
+  // Wide rectangles overlap horizontally, so their vertical spans on each
+  // page are disjoint. Likewise for tall ones. Reject impossible requests
+  // before allocating or repeatedly scanning a full page table.
+  let lower = @cmp.maximum(
+    @cmp.maximum((area + capacity - 1L) / capacity, large),
+    @cmp.maximum(
+      (wide_height + h.to_int64() - 1L) / h.to_int64(),
+      (tall_width + w.to_int64() - 1L) / w.to_int64(),
+    ),
+  )
+  if lower > 65536L {
+    return Err("too many pages")
+  }
   // Existing geometry is already the stable solution when nothing needs
   // placement. Delay ordering sprites until a compaction trial can use it.
   let ordered = if anchors.length() == sprites.length() {
@@ -262,7 +278,7 @@ pub fn pack_with_report(
   } else {
     Some(sprites_by_area(sprites))
   }
-  let stable : Layout = match ordered {
+  let greedy : Layout = match ordered {
     None => {
       let mut pages = 0
       for p in anchors {
@@ -271,30 +287,68 @@ pub fn pack_with_report(
       { width: w, height: h, pages, placements: anchors, }
     }
     Some(sorted) => {
-      guard arrange(w, h, sorted, anchors, Map([]), 65536) is Some(plan) else {
-        return Err("too many pages")
+      // Keep a small overflow for a constrained retry even without releases.
+      // Larger updates can try to evacuate at most one page per move.
+      let loose = sorted.length() - anchors.length()
+      let scratch = if !anchors.is_empty() && loose <= 9 {
+        loose
+      } else {
+        @cmp.minimum(65536, @cmp.minimum(move_budget, anchors.length()))
       }
-      plan
+      match arrange(w, h, sorted, anchors, Map([]), 65536 + scratch) {
+        Some(plan) => plan
+        None => {
+          guard previous is Some(old) &&
+            reuse_slots(old, sorted, anchors, 65536) is Some(reused) else {
+            return Err("too many pages")
+          }
+          reused
+        }
+      }
     }
   }
-  let capacity = (w * h).to_int64()
-  // Rectangles wider than half the page must overlap horizontally, so
-  // their vertical spans on each page are disjoint. Likewise for tall
-  // rectangles. Items exceeding both halves each need a separate page.
-  let lower = @cmp.maximum(
-    @cmp.maximum((area + capacity - 1L) / capacity, large),
-    @cmp.maximum(
-      (wide_height + h.to_int64() - 1L) / h.to_int64(),
-      (tall_width + w.to_int64() - 1L) / w.to_int64(),
-    ),
-  )
+  // Never perturb a tie. A zero-budget repair must leave all anchors
+  // untouched, even when a lower page count would be within budget later.
+  let locked = if greedy.pages.to_int64() > lower &&
+    previous is Some(old) &&
+    ordered is Some(sorted) &&
+    anchors.all(p => p.page < greedy.pages - 1) &&
+    reuse_slots(old, sorted, anchors, greedy.pages - 1) is Some(plan) {
+    plan
+  } else {
+    greedy
+  }
+  // A wide addition can block a tall one, even with every survivor fixed.
+  // Try one non-recursive pass only if the common lower bound is reachable
+  // without releasing any anchor. A hit is optimal for every move budget.
+  let stable = if locked.pages.to_int64() > lower &&
+    locked.pages <= 65536 &&
+    !anchors.is_empty() &&
+    ordered is Some(sorted) &&
+    sorted.length() - anchors.length() >= 2 &&
+    anchors.all(p => p.page < lower.to_int()) &&
+    arrange(
+      w,
+      h,
+      sprites_by_height(sorted),
+      anchors,
+      Map([]),
+      lower.to_int(),
+      top_left=true,
+    )
+    is Some(plan) {
+    plan
+  } else {
+    locked
+  }
   let (min_pages, required_moves) = if stable.pages.to_int64() <= lower ||
     anchors.is_empty() {
     (lower.to_int(), 0)
   } else {
     compaction_floor(stable.pages, anchors, lower.to_int(), move_budget)
   }
-  if move_budget == 0 || anchors.is_empty() || min_pages == stable.pages {
+  if stable.pages <= 65536 &&
+    (move_budget == 0 || anchors.is_empty() || min_pages == stable.pages) {
     let proof = if min_pages == stable.pages { "lower_bound" } else { "none" }
     return Ok(
       make_report(
@@ -309,7 +363,7 @@ pub fn pack_with_report(
       ),
     )
   }
-  if compact_grid(stable, min_pages) is Some(plan) {
+  if compact_grid(stable, min_pages) is Some(plan) && plan.pages <= 65536 {
     let mut moves = 0
     let mut cost = 0L
     for p in anchors {
@@ -331,14 +385,17 @@ pub fn pack_with_report(
       ),
     )
   }
-  Ok(
-    compact(
-      stable,
-      ordered.unwrap_or_else(() => sprites_by_area(sprites)),
-      anchors,
-      move_budget,
-      min_pages,
-      required_moves,
-    ),
+  let report = compact(
+    stable,
+    ordered.unwrap_or_else(() => sprites_by_area(sprites)),
+    anchors,
+    move_budget,
+    min_pages,
+    required_moves,
+    previous,
   )
+  if report.layout.pages > 65536 {
+    return Err("too many pages")
+  }
+  Ok(report)
 }

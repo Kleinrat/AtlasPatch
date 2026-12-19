@@ -50,6 +50,7 @@ test_release() {
   echo "5/6  Python/Studio patch interchange"
   python3 tests/test_delta.py
   python3 tests/test_planner.py
+  python3 examples/compare_updates.py
 
   echo "6/6  Offline Studio with embedded MoonBit engine"
   python3 studio/build.py

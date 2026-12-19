@@ -42,5 +42,7 @@ cp "$root/examples/consumer/report_test.mbt" .
 LC_ALL=C grep -q 'pub fn choose_update(' "$installed/src/atlas/pkg.generated.mbti"
 LC_ALL=C grep -q 'pub fn plan_uploads(' "$installed/src/atlas/pkg.generated.mbti"
 cp "$root/examples/consumer/update_test.mbt" .
+LC_ALL=C grep -q 'pub fn update_variants(' "$installed/src/atlas/pkg.generated.mbti"
+cp "$root/examples/consumer/variants_test.mbt" .
 moon test --target js --deny-warn
 moon test --target native --deny-warn

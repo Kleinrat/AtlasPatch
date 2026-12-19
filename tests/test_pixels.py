@@ -95,6 +95,25 @@ class RasterChecks(unittest.TestCase):
             self.assertEqual(compare(new, new, details=True)["pixel_changed_ids"], [])
             self.assertNotIn("pixel_changed_ids", compare(old, new))
 
+    def test_detail_ids_use_the_same_order_as_geometry_after_a_page_swap(self):
+        # The two UTF-16 units of the emoji sort before the fullwidth A.
+        names = ["😀.png", "Ａ.png"]
+        with tempfile.TemporaryDirectory() as folder:
+            old, new = Path(folder) / "old", Path(folder) / "new"
+            for step, dest in enumerate((old, new)):
+                dest.mkdir()
+                items = []
+                for page in range(2):
+                    i = page ^ step
+                    items.append(dict(id=names[i], page=page, x=0, y=0, w=1, h=1))
+                    Image.new("RGBA", (1, 1), (i, step, 0, 255)).save(dest / f"page-{page}.png")
+                write_manifest(dest, dict(width=1, height=1, pages=2, placements=items))
+            details = compare(old, new, details=True)
+            self.assertEqual(details["geometry"]["moved"], names)
+            self.assertEqual(details["moved_ids"], names)
+            self.assertEqual(details["pixel_changed_ids"], names)
+            self.assertEqual(compare(new, old)["moved_ids"], names)
+
     def test_each_demo_and_patch_reconstruction(self):
         with tempfile.TemporaryDirectory() as folder:
             for key, _, _, page in CASES:

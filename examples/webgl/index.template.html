@@ -44,6 +44,8 @@ select,.action{width:100%;padding:10px 12px}
 .action:hover:not(:disabled){filter:brightness(1.1)}
 #status{color:#b5c2db;font-size:13px;min-height:43px;overflow-wrap:anywhere}
 #status.error{color:#ff9d9d}
+#recovery{margin-top:8px;font-size:13px;color:#ffe9a1}
+#exercise{margin-bottom:12px;font-size:13px}
 #verify{color:var(--mint);margin:12px 0 0;border-top:1px solid var(--border);padding-top:12px}
 .numbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:16px;padding:16px 0}
 .numbers div{padding:0 18px;border-right:1px solid var(--border)}
@@ -100,13 +102,16 @@ footer{margin-top:17px;flex-wrap:wrap}
 <label for="strategy">选择方案</label>
 <select id="strategy" disabled><option value="stable">优先保持坐标</option><option value="memory">优先节省显存</option><option value="traffic">优先节省流量</option><option value="balanced">四项均衡</option></select>
 <button class="action" id="apply" disabled>应用热更新</button>
+<button id="exercise" hidden disabled>在热更新中模拟断开</button>
 <p id="status" role="status">正在初始化引擎和纹理…</p>
+<p id="recovery" aria-live="polite" hidden></p>
 <p id="verify">等待首次读回</p>
 <div class="preview"><div class="line"><small>当前纹理 · 橙框为写入区</small><small id="previewNote"></small></div><div id="textures"></div></div>
 </aside>
 </div>
 <section class="panel records">
 <div class="line"><h2>上次更新的候选布局</h2><div class="line"><button id="compare" disabled>对比整页上传</button><button id="save" disabled>导出记录</button></div></div>
+<small id="exportNote" role="status">完成多次更新后，只需导出一次。记录仅在当前页面保留。</small>
 <div style="overflow-x:auto">
 <table><thead><tr><th>移动预算</th><th>纹理页</th><th>移动件数</th><th>移动面积</th><th>传输量</th><th>交付方式</th><th>决策</th></tr></thead>
 <tbody id="rows"><tr><td colspan="7">试试先换装，再使用节省显存策略应用同一套素材。</td></tr></tbody></table>

@@ -19,6 +19,29 @@ from delta import SeekableSpool, apply_patch, canonical_layout, create_patch, de
 
 
 class TransferTests(unittest.TestCase):
+    def test_auto_trims_two_distant_edits_including_hidden_rgb(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            a, b = root / "old", root / "new"
+            image = Image.frombytes("RGBA", (115, 79), bytes(i % 251 for i in range(115*79*4)))
+            image.putpixel((0, 0), (1, 2, 3, 0))
+            for path in (a, b):
+                path.mkdir()
+                if path == b:
+                    image.putpixel((0, 0), (2, 2, 3, 0))
+                    image.putpixel((114, 78), (*image.getpixel((114, 78))[:3], 0))
+                image.save(path / "page-0.png")
+                (path / "atlas.json").write_text(json.dumps(dict(format="atlaspatch/1",
+                    layout=dict(width=115, height=79, pages=1, placements=[]))))
+            patch = root / "patch.atpatch"
+            create_patch(a, b, patch, tile="auto")
+            with ZipFile(patch) as archive:
+                rects = json.loads(archive.read("patch.json"))["pages"][0]["rects"]
+                self.assertEqual([(r["x"], r["y"], r["w"], r["h"]) for r in rects],
+                                 [(0, 0, 1, 1), (114, 78, 1, 1)])
+            apply_patch(a, patch, root / "out")
+            self.assert_same_atlas(b, root / "out")
+
     def test_auto_candidates_read_from_a_bounded_seekable_buffer(self):
         # zipfile reads fp.seekable on Python 3.9/3.10, while
         # SpooledTemporaryFile only advertises it from 3.11; the auto policy

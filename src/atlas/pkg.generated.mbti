@@ -20,6 +20,8 @@ pub fn patch_regions(Int32, Int32, Int32, Array[TileRun]) -> Result[Array[PatchR
 
 pub fn plan_uploads(Int32, Int32, Int32, Array[TileRun], call_cost? : Int32, max_calls? : Int32) -> Result[UploadPlan, String]
 
+pub fn update_variants(Layout, Layout, before_keys? : Map[String, String], target_keys? : Map[String, String], extra_moves? : Int32) -> Result[Array[LayoutVariant], String]
+
 pub fn validate_layout(Layout) -> Result[Unit, String]
 
 // Errors
@@ -44,6 +46,15 @@ pub(all) struct LayoutDiff {
   resized : Array[String]
 }
 pub fn LayoutDiff::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub struct LayoutVariant {
+  strategy : String
+  layout : Layout
+  anchor_moves : Int32
+  moved_area : Int64
+}
+pub fn LayoutVariant::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub struct PackReport {

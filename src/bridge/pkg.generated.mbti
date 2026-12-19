@@ -18,6 +18,8 @@ pub fn uploads_json(String) -> String
 
 pub fn validate_json(String) -> String
 
+pub fn variants_json(String) -> String
+
 // Errors
 
 // Types and methods

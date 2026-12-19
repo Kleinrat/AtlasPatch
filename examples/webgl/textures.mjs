@@ -54,6 +54,8 @@ export function textureBank(gl, kit, core) {
       check();
       const binding=gl.getParameter(gl.TEXTURE_BINDING_2D);
       const retired=[];
+      // Count submitted RGBA8 rectangles independently of the solver's estimate.
+      const submitted={bytes:0,calls:0};
       try {
         withPixels(true,()=>{
           for(const [i,page] of plan.pages.entries()) {
@@ -72,13 +74,17 @@ export function textureBank(gl, kit, core) {
             gl.pixelStorei(gl.UNPACK_ROW_LENGTH,width);
             for(const {x,y,w,h} of page.regions) {
               gl.texSubImage2D(gl.TEXTURE_2D,0,x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data,4*(y*width+x));
+              submitted.bytes+=w*h*4;
+              submitted.calls++;
             }
           }
           retired.push(...textures.splice(plan.pages.length));
         });
         check();
+        if(submitted.bytes!==plan.bytes||submitted.calls!==plan.calls)
+          throw new Error("实际纹理写入量与上传计划不一致");
         current=next;epoch++;
-        return plan;
+        return {...plan,submitted};
       } catch(error) {
         // No future update may diff against partially written pixels.
         dispose();throw error;

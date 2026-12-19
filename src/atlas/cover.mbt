@@ -135,6 +135,40 @@ fn cover_corner(
     }
     y = @cmp.minimum(y, s.level)
   }
+  // Future placements can only raise the skyline. Even if all remaining
+  // pinned obstacles vanished, each unused rectangle must still fit across
+  // consecutive columns of a single page. Screen the largest pieces first.
+  let mut checked = 0
+  for j, item in loose {
+    if (used & (1 << j)) != 0 {
+      continue
+    }
+    let mut start = 0
+    let mut fits = false
+    for i, s in strips {
+      if s.x % width == 0 {
+        start = s.x
+      }
+      let end = if i + 1 < strips.length() {
+        strips[i + 1].x
+      } else {
+        pages * width
+      }
+      if s.level + item.h > height {
+        start = end
+      } else if end - start >= item.w {
+        fits = true
+        break
+      }
+    }
+    if !fits {
+      return (-1, [])
+    }
+    checked += 1
+    if checked == 3 {
+      break
+    }
+  }
   let mut corner = -1
   let mut choices = []
   for i, s in strips {
@@ -244,16 +278,72 @@ fn fit_exact_cover(
   for s in ordered {
     area += (s.w * s.h).to_int64()
   }
-  if area != (stable.width * stable.height).to_int64() * pages.to_int64() {
+  let capacity = (stable.width * stable.height).to_int64() * pages.to_int64()
+  if area > capacity {
     return None
   }
   let pins = anchors.filter(p => p.page < pages)
-  let loose = ordered.filter(s => !pins.any(p => p.id == s.id))
   // Bound recursive depth, bit-mask width and per-node geometry work.
-  if loose.is_empty() || loose.length() > 24 {
+  if ordered.length() <= pins.length() || ordered.length() - pins.length() > 24 {
     return None
   }
-  if cover_tiling(stable, pins, loose, pages, stats) is Some(plan) {
+  if area < capacity {
+    // A trimmed sheet may still be a tiling on its original cell grid.
+    // Infer the unit from the intact axis. Only search a padded problem
+    // when it fills the target exactly and every fixed origin still fits.
+    for horizontal in [true, false] {
+      let mut unit = cover_gcd(stable.width, stable.height)
+      for s in ordered {
+        unit = cover_gcd(unit, if horizontal { s.h } else { s.w })
+      }
+      if unit == 1 {
+        continue
+      }
+      fn align(n : Int32) -> Int32 {
+        (n + unit - 1) / unit * unit
+      }
+      let mut padded_area = 0L
+      for s in ordered {
+        padded_area += (align(s.w) * align(s.h)).to_int64()
+      }
+      if padded_area != capacity {
+        continue
+      }
+      let fixed = pins.map(p => { ..p, w: align(p.w), h: align(p.h), })
+      if validate_layout({ ..stable, pages, placements: fixed, }) is Err(_) {
+        continue
+      }
+      let padded = ordered.map(s => { ..s, w: align(s.w), h: align(s.h), })
+      guard cover_solve(stable, padded, fixed, pages, stats) is Some(plan) else {
+        return None
+      }
+      // Shrinking in place preserves non-overlap. Report the actual sizes
+      // and moved area, including the original dimensions of retained IDs.
+      let original : Map[String, Sprite] = Map([])
+      for s in ordered {
+        original[s.id] = s
+      }
+      let placements = plan.placements.map(p => {
+        let s = original[p.id]
+        { ..p, w: s.w, h: s.h, }
+      })
+      return Some({ ..plan, placements, })
+    }
+    return None
+  }
+  cover_solve(stable, ordered, pins, pages, stats)
+}
+
+///|
+fn cover_solve(
+  stable : Layout,
+  ordered : Array[Sprite],
+  pins : Array[Placement],
+  pages : Int32,
+  stats : SearchStats,
+) -> Layout? {
+  let loose = ordered.filter(s => !pins.any(p => p.id == s.id))
+  if cover_tiling(stable, pins, loose, pages, stats, 12000) is Some(plan) {
     return Some(plan)
   }
   if !stats.cover_limit_hit {
@@ -265,10 +355,34 @@ fn fit_exact_cover(
   let transposed = { ..stable, width: stable.height, height: stable.width, }
   let turned_pins = pins.map(cover_transpose)
   let turned_loose = loose.map(s => { ..s, w: s.h, h: s.w, })
-  cover_tiling(transposed, turned_pins, turned_loose, pages, stats).map(plan => {
+  // A left-right reflection only changes the search if pins remain.
+  // Reserve a short third pass within the same 24,000-node ceiling.
+  let restart = if pins.is_empty() { 0 } else { 1000 }
+  if cover_tiling(
+      transposed,
+      turned_pins,
+      turned_loose,
+      pages,
+      stats,
+      12000 - restart,
+    )
+    is Some(plan) {
+    return Some({
+      ..stable,
+      pages,
+      placements: plan.placements.map(cover_transpose),
+    })
+  }
+  if restart == 0 || stats.cover_nodes != 24000 - restart {
+    return None
+  }
+  fn reflect(p : Placement) -> Placement {
+    { ..p, x: stable.width - p.x - p.w, }
+  }
+  cover_tiling(stable, pins.map(reflect), loose, pages, stats, restart).map(plan => {
     ..stable,
     pages,
-    placements: plan.placements.map(cover_transpose),
+    placements: plan.placements.map(reflect),
   })
 }
 
@@ -284,6 +398,7 @@ fn cover_tiling(
   loose : Array[Sprite],
   pages : Int32,
   stats : SearchStats,
+  allowance : Int32,
 ) -> Layout? {
   loose.sort_by((a, b) => {
     if a.w * a.h != b.w * b.h {
@@ -321,7 +436,7 @@ fn cover_tiling(
   let failed : Map[Int32, Array[(Int32, Array[CoverStrip])]] = Map([])
   let mut stored = 0
   stats.trials += 1
-  let limit = stats.cover_nodes + 12000
+  let limit = stats.cover_nodes + allowance
   let mut interrupted = false
   fn visit(strips : Array[CoverStrip], used : Int32) -> Bool {
     if stats.cover_nodes == limit {

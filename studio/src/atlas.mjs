@@ -8,8 +8,16 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
   const integer = n => Number.isSafeInteger(n);
   const compareID = (a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   const utf8 = s => encoder.encode(s);
-  const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),
-    b=>b.toString(16).padStart(2,"0")).join("");
+  let subtle=globalThis.crypto?.subtle;
+  async function sha(bytes) {
+    // Node 18 ships Web Crypto but does not expose it globally by default.
+    if(!subtle&&globalThis.process?.versions?.node){
+      subtle=(await import("node:crypto")).webcrypto.subtle;
+    }
+    assert(subtle,"缺少 Web Crypto，请使用本地文件、localhost 或 HTTPS");
+    const digest=await subtle.digest("SHA-256",bytes);
+    return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+  }
   function layout(raw) {
     if (validateJSON) {
       const error=JSON.parse(validateJSON(JSON.stringify(raw)));
@@ -36,7 +44,22 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
   }
   function blank(w,h) {return {width:w,height:h,data:new Uint8Array(w*h*4)};}
   function decode(bytes) {
-    const p=PNG.sync.read(BufferType.from(bytes));
+    const input=BufferType.from(bytes);
+    // pngjs ignores APNG extensions. Count a separate default image as
+    // another frame, like Pillow. Only inspect chunk headers, never payload text.
+    let animated=false,firstFrame=false;
+    for(let pos=8;pos+12<=input.length;){
+      const size=input.readUInt32BE(pos),type=input.toString("ascii",pos+4,pos+8);
+      if(type==="acTL"){
+        assert(size===8&&input.readUInt32BE(pos+8)===1,"仅支持单帧 PNG");
+        animated=true;
+      }
+      if(type==="fcTL")firstFrame=true;
+      if(type==="IDAT"||type==="IEND")break;
+      pos+=size+12;
+    }
+    assert(!animated||firstFrame,"仅支持单帧 PNG");
+    const p=PNG.sync.read(input);
     // pngjs clears all channels for a grayscale/RGB tRNS key. The key
     // supplies the original color, including under zero alpha.
     if(p.transColor){
@@ -49,9 +72,17 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     }
     return {width:p.width,height:p.height,data:new Uint8Array(p.data)};
   }
-  function encode(p) {
+  function encodePNG(p,options) {
     return new Uint8Array(PNG.sync.write({width:p.width,height:p.height,data:BufferType.from(p.data)},
-      {colorType:6,inputColorType:6,inputHasAlpha:true}));
+      {colorType:6,inputColorType:6,inputHasAlpha:true,...options}));
+  }
+  function encode(p) { return encodePNG(p); }
+  // Try dictionary compression only for the final payloads. Bound each
+  // second pass to 4 MiB of raw RGBA and keep RLE on ties or regressions.
+  function compactPNG(pixels,bytes,source) {
+    if(pixels<1024 || pixels>1024*1024)return bytes;
+    const alternative=encodePNG(source(),{deflateStrategy:0,deflateLevel:6});
+    return alternative.length<bytes.length?alternative:bytes;
   }
   function copyRect(src,dst,x,y,w,h,tx,ty) {
     for(let row=0;row<h;row++){
@@ -93,7 +124,8 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
   async function writeAtlas(atlas){
     const zip=new Zip();
     add(zip,"atlas.json",JSON.stringify({format:atlasFormat,layout:layout(atlas.layout)}));
-    atlas.images.forEach((p,i)=>add(zip,"page-"+i+".png",encode(p)));
+    atlas.images.forEach((p,i)=>add(zip,"page-"+i+".png",
+      compactPNG(p.width*p.height,encode(p),()=>p)));
     return zip.generateAsync({type:"uint8array",compression:"STORE"});
   }
   function compatible(a,b){assert(a.layout.width===b.layout.width && a.layout.height===b.layout.height,"新旧图集的页面尺寸必须一致");}
@@ -101,7 +133,8 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     const W=a.width,H=a.height,mask=new Uint8Array(W*H);
     let count=0;
     const words=data=>{
-      const aligned=data.byteOffset%4===0?data:data.slice();
+      // Buffer.slice() aliases its input, retaining any unaligned offset.
+      const aligned=data.byteOffset%4===0?data:new Uint8Array(data);
       return new Uint32Array(aligned.buffer,aligned.byteOffset,W*H);
     };
     const av=words(a.data),bv=words(b.data);
@@ -173,6 +206,29 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     old.forEach(p=>items.push({id:p.id,kind:"删除"}));
     return items.sort(compareID);
   }
+  function trim(mask,W,{x,y,w,h}){
+    let left=x+w,right=x,top=y+h,bottom=y;
+    for(let row=y;row<y+h;row++){
+      let start=x,end=x+w-1;
+      while(start<=end&&!mask[row*W+start])start++;
+      if(start>end)continue;
+      while(!mask[row*W+end])end--;
+      left=Math.min(left,start);right=Math.max(right,end+1);
+      top=Math.min(top,row);bottom=row+1;
+    }
+    return {x:left,y:top,w:right-left,h:bottom-top};
+  }
+  function* candidates(mask,W,H,policy){
+    const whole={x:0,y:0,w:W,h:H};
+    if(policy==="auto"||policy==="full")yield ["整页",[whole]];
+    if(policy==="full")return;
+    if(policy==="auto")yield ["变化范围",[trim(mask,W,whole)]];
+    for(const tile of (policy==="auto"?[8,16,32]:[+policy])){
+      const rects=regions(mask,W,H,tile);
+      yield [tile+" px",rects];
+      if(policy==="auto"&&rects.length>1)yield [tile+" px 裁边",rects.map(r=>trim(mask,W,r))];
+    }
+  }
   async function makePatch(base,target,policy="auto"){
     compatible(base,target);
     assert(["auto","8","16","32","full"].includes(String(policy)),"未知补丁策略");
@@ -185,16 +241,21 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
       if(!target.images[i]||!diff.count){summaries.push({mode:!target.images[i]?"退役":base.images[i]?"不变":"新增空页",rects:[],changed:diff.count});continue;}
       let best;
       const seen=new Set();
-      for(const tile of (policy==="auto"?["8","16","32","full"]:[String(policy)])){
-        const rects=tile==="full"?[{x:0,y:0,w:W,h:H}]:regions(diff.mask,W,H,+tile);
+      for(const [mode,rects] of candidates(diff.mask,W,H,String(policy))){
+        // Local + central ZIP headers and required PNG chunks alone cost >128 B.
+        if(best&&128*rects.length>=best.cost)continue;
         const signature=JSON.stringify(rects);if(seen.has(signature))continue;seen.add(signature);
         const chunks=rects.map((r,j)=>({r:{...r,file:"p"+i+"-"+j+".png"},bytes:encode(crop(next,r))}));
         const entry={page:i,rects:chunks.map(c=>c.r)};
         // STORE entries: local file header + central directory + two copies of the ASCII filename.
         const cost=utf8(JSON.stringify(entry)).length+chunks.reduce((n,c)=>n+c.bytes.length+76+2*c.r.file.length,0);
-        if(!best||cost<best.cost)best={cost,chunks,entry,mode:tile==="full"?"整页":tile+" px"};
+        if(!best||cost<best.cost)best={cost,chunks,entry,mode};
       }
-      for(const c of best.chunks){add(zip,c.r.file,c.bytes);copiedPixels+=c.r.w*c.r.h;}
+      for(const {r,bytes} of best.chunks){
+        const payload=policy==="auto"?compactPNG(r.w*r.h,bytes,()=>crop(next,r)):bytes;
+        add(zip,r.file,payload);
+        copiedPixels+=r.w*r.h;
+      }
       plans.push(best.entry);summaries.push({mode:best.mode,rects:best.entry.rects,changed:diff.count});
     }
     const meta={format:patchFormat,base:await identity(base),target:await identity(target),layout:layout(target.layout),pages:plans};
@@ -213,7 +274,8 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     const {zip,meta}=await openPatch(bytes);
     assert(await identity(base)===meta.base,"基线版本不匹配，补丁未应用");
     const L=meta.layout;compatible(base,{layout:L});
-    const images=Array.from({length:L.pages},(_,i)=>base.images[i]?{...base.images[i],data:base.images[i].data.slice()}:blank(L.width,L.height));
+    // Take ownership before any writes, even if final verification fails.
+    const images=Array.from({length:L.pages},(_,i)=>base.images[i]?{...base.images[i],data:new Uint8Array(base.images[i].data)}:blank(L.width,L.height));
     const seen=new Set(),files=new Set();
     for(const {page,rects} of meta.pages){
       assert(integer(page)&&page>=0&&page<L.pages&&!seen.has(page)&&Array.isArray(rects),"补丁页码无效");seen.add(page);
@@ -232,7 +294,7 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
   function replace(atlas,id,img){
     const p=atlas.layout.placements.find(r=>r.id===id);assert(p,"未找到素材");
     assert(img.width===p.w&&img.height===p.h,"替换 PNG 尺寸应为 "+p.w+" × "+p.h);
-    const images=atlas.images.slice();images[p.page]={...images[p.page],data:images[p.page].data.slice()};
+    const images=atlas.images.slice();images[p.page]={...images[p.page],data:new Uint8Array(images[p.page].data)};
     copyRect(img,images[p.page],0,0,p.w,p.h,p.x,p.y);return validated(atlas.layout,images);
   }
   // Diagnostics belong to this packing operation, never to the hashed

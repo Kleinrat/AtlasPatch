@@ -1,6 +1,6 @@
 name = "Kleinrat/atlaspatch"
 
-version = "0.7.0"
+version = "0.8.0"
 
 description = "Incremental sprite atlas packing, cost-based update selection and RGBA texture upload planning"
 

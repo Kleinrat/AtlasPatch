@@ -79,6 +79,22 @@ def write_rectangles(archive, page, after, boxes, whole_png):
     return dict(page=page, rects=rects)
 
 
+def auto_boxes(mask, bounds, request):
+    """Compare fixed grids, the dirty extent and pixel-trimmed slices."""
+    yield ((0, 0, *mask.size),)
+    yield (bounds,)
+    for tile in TILES:
+        boxes = tuple(patches(mask, tile, bounds=bounds, request=request))
+        yield boxes
+        if len(boxes) > 1:
+            trimmed = []
+            for box in boxes:
+                x, y = box[:2]
+                left, top, right, bottom = mask.crop(box).getbbox()
+                trimmed.append((x + left, y + top, x + right, y + bottom))
+            yield tuple(trimmed)
+
+
 def select_page(archive, page, before, after, policy, whole_png, request):
     mask = changed_mask(before, after)
     bounds = mask.getbbox()
@@ -95,8 +111,11 @@ def select_page(archive, page, before, after, policy, whole_png, request):
     seen = set()
     best_size = None
     with ExitStack() as candidates:
-        for choice in (*TILES, "full"):
-            boxes = tuple(whole if choice == "full" else patches(mask, choice, bounds=bounds, request=request))
+        for boxes in auto_boxes(mask, bounds, request):
+            # Even a zero-payload PNG needs signature, IHDR, IDAT and IEND.
+            # Together with STORE headers alone this exceeds 128 bytes.
+            if best_size is not None and 128 * len(boxes) >= best_size:
+                continue
             if boxes in seen:
                 continue
             seen.add(boxes)
@@ -118,13 +137,14 @@ def select_page(archive, page, before, after, policy, whole_png, request):
         return best_record
 
 
-def build_archives(old_dir, new_dir, patch_path, policy, full_path=None):
+def build_archives(old_dir, new_dir, patch_path, policy, full_path=None, *, request=None):
     if policy not in (*TILES, "full", "auto"):
         raise ValueError("tile must be 8, 16, 32, full or auto")
     old, new = load_manifest(old_dir), load_manifest(new_dir)
     old_hashes, new_hashes, pages = [], [], []
     with ExitStack() as files:
-        request = files.enter_context(engine_session())
+        if request is None:
+            request = files.enter_context(engine_session())
         diff_layout(old, new, request)
         target_layout = canonical_layout(new)
         archive = files.enter_context(ZipFile(patch_path, "w"))
@@ -164,13 +184,13 @@ def create_patch(old_dir, new_dir, dest, tile=16):
         return result
 
 
-def deliver(old_dir, new_dir, output=None):
+def deliver(old_dir, new_dir, output=None, *, request=None):
     """Measure both complete files and optionally retain only the chosen one."""
     if output is not None and os.path.lexists(output):
         raise ValueError(f"output already exists: {output}")
     with TemporaryDirectory(prefix="atlaspatch-delivery-") as tmp:
         patch_path, full_path = Path(tmp) / "update.atpatch", Path(tmp) / "atlas.zip"
-        patch = build_archives(old_dir, new_dir, patch_path, "auto", full_path)
+        patch = build_archives(old_dir, new_dir, patch_path, "auto", full_path, request=request)
         patch_bytes, full_bytes = patch["bytes"], full_path.stat().st_size
         if patch["base"] == patch["target"]:
             mode, selected, size = "skip", None, 0

@@ -1,7 +1,7 @@
 {
   "engineSha256": [
-    "360f0a9efe0f32fe87f867cd7bc57bb104fd28de1a6fb3c74f8c7beca781be54",
-    "6da55d783a0ecccfbca55a6acd5497c7fd4539c1faf9794b1daffae8b2c037fe"
+    "6da55d783a0ecccfbca55a6acd5497c7fd4539c1faf9794b1daffae8b2c037fe",
+    "e7581f1af310db02efe213314c98cccf651a05809b440f21806cfdce6121f9eb"
   ],
   "dense": [
     {
@@ -11,9 +11,9 @@
       "trials": 300,
       "counts": [
         {
-          "onePageZeroMoves": 291,
+          "onePageZeroMoves": 300,
           "onePageOneMove": 0,
-          "extraPage": 9
+          "extraPage": 0
         },
         {
           "onePageZeroMoves": 300,
@@ -22,8 +22,8 @@
         }
       ],
       "compared": {
-        "fewerPages": 9,
-        "samePages": 291,
+        "fewerPages": 0,
+        "samePages": 300,
         "morePages": 0
       }
     },
@@ -39,14 +39,14 @@
           "extraPage": 6
         },
         {
-          "onePageZeroMoves": 294,
+          "onePageZeroMoves": 300,
           "onePageOneMove": 0,
-          "extraPage": 6
+          "extraPage": 0
         }
       ],
       "compared": {
-        "fewerPages": 0,
-        "samePages": 300,
+        "fewerPages": 6,
+        "samePages": 294,
         "morePages": 0
       }
     },
@@ -57,9 +57,9 @@
       "trials": 300,
       "counts": [
         {
-          "onePageZeroMoves": 276,
+          "onePageZeroMoves": 300,
           "onePageOneMove": 0,
-          "extraPage": 24
+          "extraPage": 0
         },
         {
           "onePageZeroMoves": 300,
@@ -68,8 +68,8 @@
         }
       ],
       "compared": {
-        "fewerPages": 24,
-        "samePages": 276,
+        "fewerPages": 0,
+        "samePages": 300,
         "morePages": 0
       }
     },
@@ -83,75 +83,6 @@
           "onePageZeroMoves": 294,
           "onePageOneMove": 0,
           "extraPage": 6
-        },
-        {
-          "onePageZeroMoves": 294,
-          "onePageOneMove": 0,
-          "extraPage": 6
-        }
-      ],
-      "compared": {
-        "fewerPages": 0,
-        "samePages": 300,
-        "morePages": 0
-      }
-    },
-    {
-      "seed": 172813,
-      "total": 12,
-      "margin": 0,
-      "trials": 300,
-      "counts": [
-        {
-          "onePageZeroMoves": 287,
-          "onePageOneMove": 0,
-          "extraPage": 13
-        },
-        {
-          "onePageZeroMoves": 300,
-          "onePageOneMove": 0,
-          "extraPage": 0
-        }
-      ],
-      "compared": {
-        "fewerPages": 13,
-        "samePages": 287,
-        "morePages": 0
-      }
-    },
-    {
-      "seed": 172813,
-      "total": 12,
-      "margin": 2,
-      "trials": 300,
-      "counts": [
-        {
-          "onePageZeroMoves": 293,
-          "onePageOneMove": 0,
-          "extraPage": 7
-        },
-        {
-          "onePageZeroMoves": 293,
-          "onePageOneMove": 0,
-          "extraPage": 7
-        }
-      ],
-      "compared": {
-        "fewerPages": 0,
-        "samePages": 300,
-        "morePages": 0
-      }
-    },
-    {
-      "seed": 172813,
-      "total": 16,
-      "margin": 0,
-      "trials": 300,
-      "counts": [
-        {
-          "onePageZeroMoves": 270,
-          "onePageOneMove": 0,
-          "extraPage": 30
         },
         {
           "onePageZeroMoves": 299,
@@ -160,8 +91,77 @@
         }
       ],
       "compared": {
-        "fewerPages": 29,
-        "samePages": 271,
+        "fewerPages": 5,
+        "samePages": 295,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 172813,
+      "total": 12,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 300,
+          "onePageOneMove": 0,
+          "extraPage": 0
+        },
+        {
+          "onePageZeroMoves": 300,
+          "onePageOneMove": 0,
+          "extraPage": 0
+        }
+      ],
+      "compared": {
+        "fewerPages": 0,
+        "samePages": 300,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 172813,
+      "total": 12,
+      "margin": 2,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 293,
+          "onePageOneMove": 0,
+          "extraPage": 7
+        },
+        {
+          "onePageZeroMoves": 299,
+          "onePageOneMove": 0,
+          "extraPage": 1
+        }
+      ],
+      "compared": {
+        "fewerPages": 6,
+        "samePages": 294,
+        "morePages": 0
+      }
+    },
+    {
+      "seed": 172813,
+      "total": 16,
+      "margin": 0,
+      "trials": 300,
+      "counts": [
+        {
+          "onePageZeroMoves": 299,
+          "onePageOneMove": 0,
+          "extraPage": 1
+        },
+        {
+          "onePageZeroMoves": 300,
+          "onePageOneMove": 0,
+          "extraPage": 0
+        }
+      ],
+      "compared": {
+        "fewerPages": 1,
+        "samePages": 299,
         "morePages": 0
       }
     },
@@ -177,14 +177,14 @@
           "extraPage": 2
         },
         {
-          "onePageZeroMoves": 298,
+          "onePageZeroMoves": 300,
           "onePageOneMove": 0,
-          "extraPage": 2
+          "extraPage": 0
         }
       ],
       "compared": {
-        "fewerPages": 0,
-        "samePages": 300,
+        "fewerPages": 2,
+        "samePages": 298,
         "morePages": 0
       }
     },
@@ -195,9 +195,9 @@
       "trials": 300,
       "counts": [
         {
-          "onePageZeroMoves": 283,
+          "onePageZeroMoves": 300,
           "onePageOneMove": 0,
-          "extraPage": 17
+          "extraPage": 0
         },
         {
           "onePageZeroMoves": 300,
@@ -206,8 +206,8 @@
         }
       ],
       "compared": {
-        "fewerPages": 17,
-        "samePages": 283,
+        "fewerPages": 0,
+        "samePages": 300,
         "morePages": 0
       }
     },
@@ -223,14 +223,14 @@
           "extraPage": 8
         },
         {
-          "onePageZeroMoves": 292,
+          "onePageZeroMoves": 300,
           "onePageOneMove": 0,
-          "extraPage": 8
+          "extraPage": 0
         }
       ],
       "compared": {
-        "fewerPages": 0,
-        "samePages": 300,
+        "fewerPages": 8,
+        "samePages": 292,
         "morePages": 0
       }
     },
@@ -241,9 +241,9 @@
       "trials": 300,
       "counts": [
         {
-          "onePageZeroMoves": 284,
+          "onePageZeroMoves": 300,
           "onePageOneMove": 0,
-          "extraPage": 16
+          "extraPage": 0
         },
         {
           "onePageZeroMoves": 300,
@@ -252,8 +252,8 @@
         }
       ],
       "compared": {
-        "fewerPages": 16,
-        "samePages": 284,
+        "fewerPages": 0,
+        "samePages": 300,
         "morePages": 0
       }
     },
@@ -269,14 +269,14 @@
           "extraPage": 7
         },
         {
-          "onePageZeroMoves": 293,
+          "onePageZeroMoves": 299,
           "onePageOneMove": 0,
-          "extraPage": 7
+          "extraPage": 1
         }
       ],
       "compared": {
-        "fewerPages": 0,
-        "samePages": 300,
+        "fewerPages": 6,
+        "samePages": 294,
         "morePages": 0
       }
     }
@@ -351,14 +351,14 @@
             "moved": 25
           },
           {
-            "onePage": 51,
-            "pages": 137,
-            "moved": 25
+            "onePage": 52,
+            "pages": 136,
+            "moved": 26
           }
         ],
         "compared": {
-          "fewerPages": 0,
-          "samePages": 94,
+          "fewerPages": 1,
+          "samePages": 93,
           "morePages": 0
         }
       },
@@ -372,14 +372,14 @@
             "moved": 22
           },
           {
-            "onePage": 76,
-            "pages": 112,
-            "moved": 22
+            "onePage": 77,
+            "pages": 111,
+            "moved": 23
           }
         ],
         "compared": {
-          "fewerPages": 0,
-          "samePages": 94,
+          "fewerPages": 1,
+          "samePages": 93,
           "morePages": 0
         }
       },
@@ -393,14 +393,14 @@
             "moved": 20
           },
           {
-            "onePage": 85,
-            "pages": 103,
-            "moved": 20
+            "onePage": 90,
+            "pages": 98,
+            "moved": 24
           }
         ],
         "compared": {
-          "fewerPages": 0,
-          "samePages": 94,
+          "fewerPages": 5,
+          "samePages": 89,
           "morePages": 0
         }
       },
@@ -414,16 +414,180 @@
             "moved": 19
           },
           {
-            "onePage": 89,
-            "pages": 99,
-            "moved": 19
+            "onePage": 92,
+            "pages": 96,
+            "moved": 22
           }
         ],
         "compared": {
-          "fewerPages": 0,
-          "samePages": 94,
+          "fewerPages": 3,
+          "samePages": 91,
           "morePages": 0
         }
+      }
+    ],
+    "replacementsBySize": [
+      {
+        "total": 12,
+        "trials": 94,
+        "replaced": 816,
+        "basePages": 121,
+        "swapped": [
+          {
+            "pages": 149,
+            "overflow": 29,
+            "fewer": 1,
+            "fixedDelivery": 50720
+          },
+          {
+            "pages": 120,
+            "overflow": 0,
+            "fewer": 1,
+            "fixedDelivery": 50720
+          }
+        ]
+      },
+      {
+        "total": 16,
+        "trials": 94,
+        "replaced": 1088,
+        "basePages": 101,
+        "swapped": [
+          {
+            "pages": 145,
+            "overflow": 44,
+            "fewer": 0,
+            "fixedDelivery": 66034
+          },
+          {
+            "pages": 101,
+            "overflow": 0,
+            "fewer": 0,
+            "fixedDelivery": 65702
+          }
+        ]
+      },
+      {
+        "total": 32,
+        "trials": 94,
+        "replaced": 1918,
+        "basePages": 94,
+        "swapped": [
+          {
+            "pages": 140,
+            "overflow": 46,
+            "fewer": 0,
+            "fixedDelivery": 117509
+          },
+          {
+            "pages": 94,
+            "overflow": 0,
+            "fewer": 0,
+            "fixedDelivery": 119294
+          }
+        ]
+      },
+      {
+        "total": 33,
+        "trials": 94,
+        "replaced": 1956,
+        "basePages": 94,
+        "swapped": [
+          {
+            "pages": 138,
+            "overflow": 44,
+            "fewer": 0,
+            "fixedDelivery": 124718
+          },
+          {
+            "pages": 94,
+            "overflow": 0,
+            "fewer": 0,
+            "fixedDelivery": 128041
+          }
+        ]
+      }
+    ],
+    "smallerParts": [
+      {
+        "total": 12,
+        "trials": 94,
+        "replaced": 724,
+        "basePages": 121,
+        "swapped": [
+          {
+            "pages": 115,
+            "overflow": 3,
+            "fewer": 9,
+            "fixedDelivery": 36757
+          },
+          {
+            "pages": 111,
+            "overflow": 0,
+            "fewer": 10,
+            "fixedDelivery": 36757
+          }
+        ]
+      },
+      {
+        "total": 16,
+        "trials": 94,
+        "replaced": 902,
+        "basePages": 101,
+        "swapped": [
+          {
+            "pages": 97,
+            "overflow": 2,
+            "fewer": 6,
+            "fixedDelivery": 45511
+          },
+          {
+            "pages": 95,
+            "overflow": 0,
+            "fewer": 6,
+            "fixedDelivery": 45511
+          }
+        ]
+      },
+      {
+        "total": 32,
+        "trials": 94,
+        "replaced": 1857,
+        "basePages": 94,
+        "swapped": [
+          {
+            "pages": 94,
+            "overflow": 0,
+            "fewer": 0,
+            "fixedDelivery": 86322
+          },
+          {
+            "pages": 94,
+            "overflow": 0,
+            "fewer": 0,
+            "fixedDelivery": 86322
+          }
+        ]
+      },
+      {
+        "total": 33,
+        "trials": 94,
+        "replaced": 1939,
+        "basePages": 94,
+        "swapped": [
+          {
+            "pages": 94,
+            "overflow": 0,
+            "fewer": 0,
+            "fixedDelivery": 93068
+          },
+          {
+            "pages": 94,
+            "overflow": 0,
+            "fewer": 0,
+            "fixedDelivery": 93068
+          }
+        ]
       }
     ],
     "rows": [
@@ -442,11 +606,11 @@
             "pages": 1,
             "moved": 1,
             "changedPixels": 8538,
-            "patchBytes": 9935,
-            "fullBytes": 22008,
+            "patchBytes": 7414,
+            "fullBytes": 16891,
             "delivery": {
               "mode": "patch",
-              "bytes": 9935
+              "bytes": 7414
             },
             "replaySha256": "fb1e06553be044c0d64243e5619b6db32be5f8bb50413960104c234ebbb70f75"
           },
@@ -454,11 +618,11 @@
             "pages": 1,
             "moved": 1,
             "changedPixels": 8538,
-            "patchBytes": 9935,
-            "fullBytes": 22008,
+            "patchBytes": 7414,
+            "fullBytes": 16891,
             "delivery": {
               "mode": "patch",
-              "bytes": 9935
+              "bytes": 7414
             },
             "replaySha256": "fb1e06553be044c0d64243e5619b6db32be5f8bb50413960104c234ebbb70f75"
           }
@@ -479,11 +643,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 8423,
-            "patchBytes": 7759,
-            "fullBytes": 23646,
+            "patchBytes": 5763,
+            "fullBytes": 16980,
             "delivery": {
               "mode": "patch",
-              "bytes": 7759
+              "bytes": 5763
             },
             "replaySha256": "3b52d0316f1e7ca1fc53cc300b7702d5222163c55774b8a3e468a2e49e213286"
           },
@@ -491,11 +655,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 8423,
-            "patchBytes": 7759,
-            "fullBytes": 23646,
+            "patchBytes": 5763,
+            "fullBytes": 16980,
             "delivery": {
               "mode": "patch",
-              "bytes": 7759
+              "bytes": 5763
             },
             "replaySha256": "3b52d0316f1e7ca1fc53cc300b7702d5222163c55774b8a3e468a2e49e213286"
           }
@@ -516,11 +680,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 8517,
-            "patchBytes": 9834,
-            "fullBytes": 23105,
+            "patchBytes": 8404,
+            "fullBytes": 17481,
             "delivery": {
               "mode": "patch",
-              "bytes": 9834
+              "bytes": 8404
             },
             "replaySha256": "a91312100638a52fd597c1be8e71f06a6094576a6f30c9be1b9bf98e55bc69b9"
           },
@@ -528,11 +692,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 8517,
-            "patchBytes": 9834,
-            "fullBytes": 23105,
+            "patchBytes": 8404,
+            "fullBytes": 17481,
             "delivery": {
               "mode": "patch",
-              "bytes": 9834
+              "bytes": 8404
             },
             "replaySha256": "a91312100638a52fd597c1be8e71f06a6094576a6f30c9be1b9bf98e55bc69b9"
           }
@@ -553,11 +717,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 11858,
-            "patchBytes": 13780,
-            "fullBytes": 28746,
+            "patchBytes": 9869,
+            "fullBytes": 21835,
             "delivery": {
               "mode": "patch",
-              "bytes": 13780
+              "bytes": 9869
             },
             "replaySha256": "f09047856fa90a3b5d7fd342fe6f2ce97aa1998e0ead8223fbc13759953361a1"
           },
@@ -565,11 +729,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 11858,
-            "patchBytes": 13780,
-            "fullBytes": 28746,
+            "patchBytes": 9869,
+            "fullBytes": 21835,
             "delivery": {
               "mode": "patch",
-              "bytes": 13780
+              "bytes": 9869
             },
             "replaySha256": "f09047856fa90a3b5d7fd342fe6f2ce97aa1998e0ead8223fbc13759953361a1"
           }
@@ -590,11 +754,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 6718,
-            "patchBytes": 9968,
-            "fullBytes": 31538,
+            "patchBytes": 7605,
+            "fullBytes": 22169,
             "delivery": {
               "mode": "patch",
-              "bytes": 9968
+              "bytes": 7605
             },
             "replaySha256": "c456c512ac2f61bc5e3259a77c6ed174a16b2e90e5e85a9a61b8a18972c65d7d"
           },
@@ -602,11 +766,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 6718,
-            "patchBytes": 9968,
-            "fullBytes": 31538,
+            "patchBytes": 7605,
+            "fullBytes": 22169,
             "delivery": {
               "mode": "patch",
-              "bytes": 9968
+              "bytes": 7605
             },
             "replaySha256": "c456c512ac2f61bc5e3259a77c6ed174a16b2e90e5e85a9a61b8a18972c65d7d"
           }
@@ -627,11 +791,11 @@
             "pages": 2,
             "moved": 0,
             "changedPixels": 9778,
-            "patchBytes": 11914,
-            "fullBytes": 28831,
+            "patchBytes": 9946,
+            "fullBytes": 22042,
             "delivery": {
               "mode": "patch",
-              "bytes": 11914
+              "bytes": 9946
             },
             "replaySha256": "7fcf40c72830eb35d705added33d75c9f1ee4acd0748559ba19dbecf3a028c9b"
           },
@@ -639,11 +803,11 @@
             "pages": 2,
             "moved": 0,
             "changedPixels": 9778,
-            "patchBytes": 11914,
-            "fullBytes": 28831,
+            "patchBytes": 9946,
+            "fullBytes": 22042,
             "delivery": {
               "mode": "patch",
-              "bytes": 11914
+              "bytes": 9946
             },
             "replaySha256": "7fcf40c72830eb35d705added33d75c9f1ee4acd0748559ba19dbecf3a028c9b"
           }
@@ -664,11 +828,11 @@
             "pages": 2,
             "moved": 0,
             "changedPixels": 20268,
-            "patchBytes": 22920,
-            "fullBytes": 59440,
+            "patchBytes": 17683,
+            "fullBytes": 45038,
             "delivery": {
               "mode": "patch",
-              "bytes": 22920
+              "bytes": 17683
             },
             "replaySha256": "710c33f886daa2b017bf8ee3e5adfd86dd6669a8c2cce29dd5e1730eb1e2f231"
           },
@@ -676,11 +840,11 @@
             "pages": 2,
             "moved": 0,
             "changedPixels": 20268,
-            "patchBytes": 22920,
-            "fullBytes": 59440,
+            "patchBytes": 17683,
+            "fullBytes": 45038,
             "delivery": {
               "mode": "patch",
-              "bytes": 22920
+              "bytes": 17683
             },
             "replaySha256": "710c33f886daa2b017bf8ee3e5adfd86dd6669a8c2cce29dd5e1730eb1e2f231"
           }
@@ -701,11 +865,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 20065,
-            "patchBytes": 27399,
-            "fullBytes": 57971,
+            "patchBytes": 19273,
+            "fullBytes": 42688,
             "delivery": {
               "mode": "patch",
-              "bytes": 27399
+              "bytes": 19273
             },
             "replaySha256": "024235013f9f74bb463cc6800be51eecd5d1b6bb6e6cb821e5f3f60812b74434"
           },
@@ -713,11 +877,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 20065,
-            "patchBytes": 27399,
-            "fullBytes": 57971,
+            "patchBytes": 19273,
+            "fullBytes": 42688,
             "delivery": {
               "mode": "patch",
-              "bytes": 27399
+              "bytes": 19273
             },
             "replaySha256": "024235013f9f74bb463cc6800be51eecd5d1b6bb6e6cb821e5f3f60812b74434"
           }
@@ -738,11 +902,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 13368,
-            "patchBytes": 17686,
-            "fullBytes": 51373,
+            "patchBytes": 13743,
+            "fullBytes": 38594,
             "delivery": {
               "mode": "patch",
-              "bytes": 17686
+              "bytes": 13743
             },
             "replaySha256": "2524ee04811d900d2c5fc05668e3f09f3fec8dfe85979ce433fa8abbae387738"
           },
@@ -750,11 +914,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 13368,
-            "patchBytes": 17686,
-            "fullBytes": 51373,
+            "patchBytes": 13743,
+            "fullBytes": 38594,
             "delivery": {
               "mode": "patch",
-              "bytes": 17686
+              "bytes": 13743
             },
             "replaySha256": "2524ee04811d900d2c5fc05668e3f09f3fec8dfe85979ce433fa8abbae387738"
           }
@@ -775,11 +939,11 @@
             "pages": 1,
             "moved": 1,
             "changedPixels": 21808,
-            "patchBytes": 28568,
-            "fullBytes": 60425,
+            "patchBytes": 22753,
+            "fullBytes": 44779,
             "delivery": {
               "mode": "patch",
-              "bytes": 28568
+              "bytes": 22753
             },
             "replaySha256": "920704714c855abab673355c6ac54422c7879fb72ecbc33238142f2803803f8b"
           },
@@ -787,11 +951,11 @@
             "pages": 1,
             "moved": 1,
             "changedPixels": 21808,
-            "patchBytes": 28568,
-            "fullBytes": 60425,
+            "patchBytes": 22753,
+            "fullBytes": 44779,
             "delivery": {
               "mode": "patch",
-              "bytes": 28568
+              "bytes": 22753
             },
             "replaySha256": "920704714c855abab673355c6ac54422c7879fb72ecbc33238142f2803803f8b"
           }
@@ -812,11 +976,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 21690,
-            "patchBytes": 25472,
-            "fullBytes": 58492,
+            "patchBytes": 18800,
+            "fullBytes": 43186,
             "delivery": {
               "mode": "patch",
-              "bytes": 25472
+              "bytes": 18800
             },
             "replaySha256": "2d0c333a65bdd7d186dead31c9fbf24004619f075c7e2c10f1daf86d794c1592"
           },
@@ -824,11 +988,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 21690,
-            "patchBytes": 25472,
-            "fullBytes": 58492,
+            "patchBytes": 18800,
+            "fullBytes": 43186,
             "delivery": {
               "mode": "patch",
-              "bytes": 25472
+              "bytes": 18800
             },
             "replaySha256": "2d0c333a65bdd7d186dead31c9fbf24004619f075c7e2c10f1daf86d794c1592"
           }
@@ -849,11 +1013,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 24739,
-            "patchBytes": 29568,
-            "fullBytes": 61845,
+            "patchBytes": 22441,
+            "fullBytes": 46248,
             "delivery": {
               "mode": "patch",
-              "bytes": 29568
+              "bytes": 22441
             },
             "replaySha256": "674197eb4654641643a9938204e5520b3d916398ffd170bf7f020654dac824ad"
           },
@@ -861,11 +1025,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 24739,
-            "patchBytes": 29568,
-            "fullBytes": 61845,
+            "patchBytes": 22441,
+            "fullBytes": 46248,
             "delivery": {
               "mode": "patch",
-              "bytes": 29568
+              "bytes": 22441
             },
             "replaySha256": "674197eb4654641643a9938204e5520b3d916398ffd170bf7f020654dac824ad"
           }
@@ -886,11 +1050,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 15127,
-            "patchBytes": 17316,
-            "fullBytes": 52591,
+            "patchBytes": 13498,
+            "fullBytes": 39527,
             "delivery": {
               "mode": "patch",
-              "bytes": 17316
+              "bytes": 13498
             },
             "replaySha256": "35fd52912f4c28911b6fa0082f9899ec72f6de6907330b71943a425cd4b222cd"
           },
@@ -898,11 +1062,11 @@
             "pages": 1,
             "moved": 0,
             "changedPixels": 15127,
-            "patchBytes": 17316,
-            "fullBytes": 52591,
+            "patchBytes": 13498,
+            "fullBytes": 39527,
             "delivery": {
               "mode": "patch",
-              "bytes": 17316
+              "bytes": 13498
             },
             "replaySha256": "35fd52912f4c28911b6fa0082f9899ec72f6de6907330b71943a425cd4b222cd"
           }

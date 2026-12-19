@@ -149,10 +149,36 @@ function checkSourcePixels(atlas, source) {
     assert.deepEqual(kit.crop(atlas.images[p.page], p).data, source.get(p.id).data);
   }
 }
+// Choose an unused real part that fits its predecessor without resampling.
+// The smaller-part sweep reserves every third ID and maximizes replacement
+// area, with the sorted archive paths breaking ties.
+function replacements(before, images, smaller) {
+  const after = new Map();
+  for (const [name, image] of before) {
+    let id = name, best = 0;
+    if (!smaller || after.size % 3 !== 0) {
+      for (const [key, other] of images) {
+        if (before.has(key) || after.has(key) || other.width > image.width || other.height > image.height) continue;
+        const area = other.width * other.height;
+        if ((area < image.width * image.height) === smaller && area > best) {
+          id = key;
+          best = area;
+        }
+      }
+    }
+    after.set(id, images.get(id));
+  }
+  return after;
+}
 async function realUpdates(corpus) {
   const {images} = corpus, names = [...images.keys()], rows = [], sweep = [], used = new Set();
   const area = assets => [...assets.values()].reduce((a, im) => a + im.width * im.height, 0);
+  const replacementsBySize = [], smallerParts = [];
   for (const total of [12, 16, 32, 33]) {
+    const variants = [false, true].map(smaller => ({
+      smaller, replaced: 0, swapped: engines.map(() => ({pages: 0, overflow: 0, fewer: 0, fixedDelivery: 0})),
+    }));
+    let basePages = 0;
     const counts = engines.map(() => ({onePage: 0, pages: 0, moved: 0}));
     const compared = {fewerPages: 0, samePages: 0, morePages: 0};
     for (let start = 0; start < names.length; start++) {
@@ -171,6 +197,27 @@ async function realUpdates(corpus) {
       if (replay) {
         if (fixedReplay) for (const name of [...before.keys(), ...after.keys()]) used.add(name);
         checkSourcePixels(base, before);
+      }
+      basePages += base.layout.pages;
+      for (const variant of variants) {
+        const skins = replacements(before, images, variant.smaller);
+        variant.replaced += [...skins.keys()].filter(id => !before.has(id)).length;
+        const request = {width: side, height: side, previous: base.layout, move_budget: 0,
+          sprites: [...skins].map(([id, im]) => ({id, w: im.width, h: im.height}))};
+        for (const [index, engine] of engines.entries()) {
+          const skin = kit.pack(skins, base, side, side, 0, engine.run);
+          assert.equal(checkGeometry(request, skin.layout), 0);
+          checkSourcePixels(skin, skins);
+          const entry = variant.swapped[index];
+          entry.pages += skin.layout.pages;
+          entry.overflow += Number(skin.layout.pages > base.layout.pages);
+          entry.fewer += Number(skin.layout.pages < base.layout.pages);
+          if (fixedReplay) {
+            const patch = await kit.makePatch(base, skin);
+            assert.deepEqual(await kit.applyPatch(base, patch.bytes), skin);
+            entry.fixedDelivery += kit.delivery(patch, await kit.writeAtlas(skin)).bytes;
+          }
+        }
       }
       const results = [], pages = [];
       const request = {width: side, height: side, previous: base.layout, move_budget: 1,
@@ -201,11 +248,14 @@ async function realUpdates(corpus) {
         removed: remove, added: remove, side, targetArea: area(after),
         basePages: base.layout.pages, baseSha256: await kit.identity(base), results});
     }
+    for (const {smaller, replaced, swapped} of variants) {
+      (smaller ? smallerParts : replacementsBySize).push({total, trials: names.length, replaced, basePages, swapped});
+    }
     sweep.push({total, trials: names.length, counts, ...(engines.length === 2 ? {compared} : {})});
   }
   return {name: "Space Shooter Redux / PNG/Parts", images: images.size, fixedReplaySourceImages: used.size,
     distinctDimensions: new Set([...images.values()].map(im => im.width + 'x' + im.height)).size,
-    corpusSha256: corpus.sha256, sweep, rows};
+    corpusSha256: corpus.sha256, sweep, replacementsBySize, smallerParts, rows};
 }
 
 function oneEngine(report, index) {
@@ -213,7 +263,10 @@ function oneEngine(report, index) {
     engineSha256: report.engineSha256[index],
     dense: report.dense.map(({counts, compared, ...row}) => ({...row, counts: counts[index]})),
     boundary: report.boundary.map(({observed, ...row}) => ({...row, observed: observed[index]})),
-    real: {...report.real, sweep: report.real.sweep.map(({counts, compared, ...row}) => ({...row, counts: counts[index]})),
+    real: {...report.real,
+      replacementsBySize: report.real.replacementsBySize.map(({swapped, ...row}) => ({...row, swapped: swapped[index]})),
+      smallerParts: report.real.smallerParts.map(({swapped, ...row}) => ({...row, swapped: swapped[index]})),
+      sweep: report.real.sweep.map(({counts, compared, ...row}) => ({...row, counts: counts[index]})),
       rows: report.real.rows.map(({results, ...row}) => ({...row, results: results[index]}))},
   };
 }

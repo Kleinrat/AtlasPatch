@@ -1,16 +1,76 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import PNG from "../vendor/pngjs.cjs";
 import Zip from "../vendor/jszip.cjs";
 import {createKit} from "../src/atlas.mjs";
 import {layout_json,layout_report_json,regions_json,validate_json} from "../../cli/engine.mjs";
 import {scenarios,samplePair} from "../src/samples.mjs";
 const k=createKit(PNG,Zip);
+test("the file CLI verifies a real patch without global Web Crypto",()=>{
+  const cli=fileURLToPath(new URL("../cli/atlas-delta.mjs",import.meta.url));
+  const run=spawnSync(process.execPath,["--input-type=module","-e",
+    'delete globalThis.crypto; await import("./cli/atlas-delta.mjs")',
+    cli,"verify","examples/before","examples/sample-update.atpatch","examples/after"],{
+    cwd:new URL("../",import.meta.url),encoding:"utf8"
+  });
+  assert.equal(run.status,0,run.stderr);
+  assert.equal(run.stdout.trim(),"OK: layout and every RGBA page match");
+});
 const wrap=img=>k.validated({width:img.width,height:img.height,pages:1,placements:[]},[img]);
+test("auto picks the smaller PNG stream in both directions and keeps fixed policies stable",async()=>{
+  // These stripes compress better with a dictionary at 32 px and RLE at 64.
+  for(const width of [32,64]){
+    const image=k.blank(width,64);
+    for(let i=0;i<image.data.length;i++)image.data[i]=((i>>2)%8)*27+(i%4);
+    const base=wrap(k.blank(width,64)),target=wrap(image);
+    const rle=k.encode(image);
+    const source=new PNG.PNG({width,height:64});
+    source.data.set(image.data);
+    const alternative=PNG.PNG.sync.write(source,{deflateStrategy:0,deflateLevel:6});
+    assert.equal(alternative.length<rle.length,width===32);
+    const expected=width===32?new Uint8Array(alternative):rle;
+    const patch=await k.makePatch(base,target);
+    const fixed=await k.makePatch(base,target,"full");
+    const entry=async(bytes,name)=>(await Zip.loadAsync(bytes)).file(name).async("uint8array");
+    assert.deepEqual(await entry(patch.bytes,"p0-0.png"),expected);
+    assert.deepEqual(await entry(await k.writeAtlas(target),"page-0.png"),expected);
+    assert.deepEqual(await entry(fixed.bytes,"p0-0.png"),rle);
+    assert.deepEqual(await k.applyPatch(base,patch.bytes),target);
+  }
+});
 const changeZip=async(bytes,fn)=>{
   const z=await Zip.loadAsync(bytes),m=JSON.parse(await z.file("patch.json").async("string"));
   await fn(z,m);z.file("patch.json",JSON.stringify(m));return z.generateAsync({type:"uint8array"});
 };
+test("replay, rollback and replace preserve the caller's RGBA subview",async()=>{
+  const plan={width:3,height:2,pages:1,placements:[{id:"icon",page:0,x:2,y:1,w:1,h:1}]};
+  const atlas=data=>k.validated(plan,[{width:3,height:2,data}]);
+  const target=atlas(new Uint8Array(24));target.images[0].data[23]=97;
+  const patch=await k.makePatch(atlas(new Uint8Array(24)),target);
+  const invalid=await changeZip(patch.bytes,(_,m)=>m.target="0".repeat(64));
+  for(const bytes of [Buffer.alloc(32),new Uint8Array(32)]){
+    for(let offset=0;offset<4;offset++){
+      bytes.fill(172);
+      const view=bytes.subarray(offset,offset+24).fill(0),base=atlas(view),snapshot=Uint8Array.from(bytes);
+      const check=output=>{
+        assert.deepEqual(Uint8Array.from(bytes),snapshot);
+        assert.deepEqual(output,target);
+        assert.deepEqual([...k.changed(base.images[0],output.images[0]).mask],[0,0,0,0,0,1]);
+      };
+      await assert.rejects(k.applyPatch(base,invalid),/目标/);
+      assert.deepEqual(Uint8Array.from(bytes),snapshot);
+      check(await k.applyPatch(base,patch.bytes));
+      check(k.replace(base,"icon",{width:1,height:1,data:Uint8Array.of(0,0,0,97)}));
+    }
+  }
+});
+test("a two-frame APNG cannot silently become an unchanged first frame",()=>{
+  // 1x1 red then blue, generated with Pillow.
+  const bytes=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACGFjVEwAAAACAAAAAPONk3AAAAAaZmNUTAAAAAAAAAABAAAAAQAAAAAAAAAAAAEACgAAWn8w0AAAAA1JREFUeJxj+M/A8B8ABQAB/4mZPR0AAAAaZmNUTAAAAAEAAAABAAAAAQAAAAAAAAAAAAEACgAAwQzaBAAAABFmZEFUAAAAAnicY2Bg+P8fAAMCAf/1e6XXAAAAAElFTkSuQmCC","base64");
+  assert.throws(()=>k.decode(bytes),/单帧/);
+});
 for(const scenario of scenarios){
   test("five strategies + exact replay: "+scenario.key,async()=>{
     const [a,b]=samplePair(k,scenario.key,layout_json),firstHash=await k.identity(a);
@@ -24,6 +84,20 @@ for(const scenario of scenarios){
     assert.deepEqual((await k.makePatch(a,b)).bytes,d.bytes);
   });
 }
+test("auto trims far-apart edits without losing invisible colour or alpha",async()=>{
+  const a=k.blank(115,79);
+  let seed=93;
+  for(let i=0;i<a.data.length;i++)a.data[i]=(seed=Math.imul(seed,1664525)+1013904223)>>>24;
+  a.data[3]=0;
+  const b={...a,data:a.data.slice()};
+  b.data[0]^=1;b.data[b.data.length-1]^=1;
+  const base=wrap(a),target=wrap(b),auto=await k.makePatch(base,target);
+  assert.equal(auto.changedPixels,2);
+  assert.equal(auto.copiedPixels,2);
+  assert.equal(auto.meta.pages[0].rects.length,2);
+  assert(auto.bytes.length<(await k.makePatch(base,target,"8")).bytes.length);
+  assert.deepEqual(await k.applyPatch(base,auto.bytes),target);
+});
 test("alpha-only and hidden RGB survive a trip through PNG",async()=>{
   const img=k.blank(17,19),other=k.blank(17,19);
   img.data.set([31,62,93,0]);other.data.set([31,62,91,0]);
@@ -112,7 +186,7 @@ test("seeded random pixels on odd-sized pages refresh exactly across policies",a
 });
 
 test("transfer recommendation chooses a true no-op, sparse patch or smaller full ZIP",async()=>{
-  for(const [key,expected] of [["same","skip"],["edit","patch"],["font","full"]]){
+  for(const [key,expected] of [["same","skip"],["edit","patch"],["font","full"],["theme","full"]]){
     const [a,b]=samplePair(k,key),delta=await k.makePatch(a,b),full=await k.writeAtlas(b);
     const choice=k.delivery(delta,full);
     assert.equal(choice.mode,expected);

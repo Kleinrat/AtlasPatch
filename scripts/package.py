@@ -53,6 +53,7 @@ def build(output):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     build(parser.parse_args().output)

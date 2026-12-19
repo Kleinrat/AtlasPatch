@@ -61,7 +61,8 @@ def compare(old_dir, new_dir, with_rectangles=False, details=False):
     old, new = load_manifest(old_dir), load_manifest(new_dir)
     with engine_session() as request:
         geometry = diff_layout(old, new, request)
-        moved = sorted(geometry["moved"])
+        # Preserve the MoonBit engine's UTF-16 order, including non-BMP IDs.
+        moved = geometry["moved"]
         resized = set(geometry["resized"])
         if details:
             old_sprites = comparable_sprites_by_page(old, resized.union(geometry["removed"]))
@@ -87,7 +88,8 @@ def compare(old_dir, new_dir, with_rectangles=False, details=False):
     if details:
         result["geometry"] = geometry
         result["pixel_changed_ids"] = sorted(
-            name for name in old_pixels if old_pixels[name] != new_pixels[name]
+            (name for name in old_pixels if old_pixels[name] != new_pixels[name]),
+            key=lambda name: name.encode("utf-16-be"),
         )
     if with_rectangles:
         result.update(tile_size=16, copy_rectangles=updates,
@@ -125,6 +127,10 @@ def main():
     plan.add_argument("--strategy", choices=("memory", "traffic", "stable", "balanced"), default="balanced")
     for flag in ("pages", "anchor-moves", "moved-area", "transfer-bytes"):
         plan.add_argument("--max-" + flag, type=int, metavar="N", help="inclusive cap on " + flag.replace("-", " "))
+    plan.add_argument("--explore", action="store_true",
+                      help="also encode alternative placements and match old slots by RGBA content")
+    plan.add_argument("--include-layouts", action="store_true",
+                      help="include each measured layout in the JSON report")
     plan.add_argument("--output", type=Path, metavar="NEW_DIR", help="write the selected atlas in a new directory")
     diff = commands.add_parser("diff", help="compare actual PNG pixels and coordinates")
     diff.add_argument("old", type=Path)
@@ -161,7 +167,8 @@ def main():
     elif args.command == "plan":
         caps = {key: value for key, value in vars(args).items()
                 if key in ("max_pages", "max_anchor_moves", "max_moved_area", "max_transfer_bytes") and value is not None}
-        result = plan_update(args.old, args.assets, args.strategy, args.max_budget, args.budgets, caps, args.output)
+        result = plan_update(args.old, args.assets, args.strategy, args.max_budget, args.budgets, caps, args.output,
+                             explore=args.explore, include_layouts=args.include_layouts)
         print(json.dumps(result, ensure_ascii=ascii_json, indent=2))
     elif args.command == "patch":
         tile = int(args.tile) if args.tile.isdigit() else args.tile

@@ -74,6 +74,7 @@ fn compact(
   budget : Int32,
   min_pages : Int32,
   required_moves : Int32,
+  previous : Layout?,
 ) -> PackReport {
   let last_page = stable.pages - 1
   let original : Map[String, Placement] = Map([])
@@ -131,6 +132,96 @@ fn compact(
       // At this floor, the mandatory moves identify the exact set of anchors.
       // Their area is fixed, so further trials cannot improve any tie-breaker.
       optimal = trial.pages == min_pages && moves == required_moves
+    }
+  }
+  // A locked layout may need scratch pages. Evacuate the least costly
+  // occupied pages in bounded trials instead of rebuilding 65,536
+  // pages from scratch. Only the caller may return a format-valid result.
+  if stable.pages > 65536 {
+    let counts = Array::make(65536, 0)
+    let areas = Array::make(65536, 0)
+    for p in anchors {
+      counts[p.page] += 1
+      areas[p.page] += p.w * p.h
+    }
+    // At the cap a rearrangement of the additions alone may suffice, or
+    // one sprite may have to move within a page rather than off it.
+    if ordered.length() - anchors.length() <= 9 {
+      let ranked = anchors.copy()
+      ranked.sort_by((a, b) => {
+        if areas[a.page] != areas[b.page] {
+          areas[a.page] - areas[b.page]
+        } else if a.page != b.page {
+          b.page - a.page
+        } else {
+          a.id.lexical_compare(b.id)
+        }
+      })
+      if fit_mixed(stable, ordered, ranked, 65536, budget, stats) is Some(plan) {
+        consider(plan, "constraints")
+        if optimal {
+          return finish(false)
+        }
+      }
+    }
+    let pages = Array::makei(65536, i => i).filter(i => counts[i] > 0)
+    pages.sort_by((a, b) => {
+      if counts[a] != counts[b] {
+        counts[a] - counts[b]
+      } else if areas[a] != areas[b] {
+        areas[a] - areas[b]
+      } else {
+        b - a
+      }
+    })
+    // Equal costs do not imply interchangeable shapes. Retry up to three
+    // neighboring groups. Counts are sorted, so stop at the first overrun.
+    let n = stable.pages - 65536
+    for offset in 0..<@cmp.minimum(4, pages.length() - n + 1) {
+      let chosen : Map[Int32, Bool] = Map([])
+      let mut count = 0
+      for i in offset..<(offset + n) {
+        let page = pages[i]
+        chosen[page] = true
+        count += counts[page]
+      }
+      if count > budget {
+        break
+      }
+      let released : Map[String, Bool] = Map([])
+      for p in anchors {
+        if chosen.contains(p.page) {
+          released[p.id] = true
+        }
+      }
+      stats.trials += 1
+      if arrange(stable.width, stable.height, ordered, anchors, released, 65536)
+        is Some(plan) {
+        consider(plan, "release")
+        break
+      }
+    }
+    return finish(false)
+  }
+  // Use a fixed set of targets. A larger budget can lower min_pages,
+  // but must not discard an earlier feasible projection. Try small atlases
+  // and the three nearest tail cuts, at most seven targets in total.
+  if required_moves > 0 &&
+    previous is Some(old) &&
+    ordered.length() > anchors.length() &&
+    ordered.length() <= old.placements.length() {
+    for offset in 0..<7 {
+      let pages = if offset < 4 { offset + 1 } else { last_page - 6 + offset }
+      if pages < min_pages || pages > last_page || (offset >= 4 && pages <= 4) {
+        continue
+      }
+      stats.trials += 1
+      if reuse_slots(old, ordered, anchors, pages) is Some(plan) {
+        consider(plan, "slots")
+        if optimal {
+          return finish(false)
+        }
+      }
     }
   }
   // A clean rebuild may already meet the budget. It also gives a useful
@@ -279,16 +370,7 @@ fn compact(
   })
   if loose.length() >= 2 {
     let keep = anchors.filter(p => p.page != last_page)
-    let by_height = loose.copy()
-    by_height.sort_by((a, b) => {
-      if a.h != b.h {
-        b.h - a.h
-      } else if a.w != b.w {
-        b.w - a.w
-      } else {
-        a.id.lexical_compare(b.id)
-      }
-    })
+    let by_height = sprites_by_height(loose)
     let by_side = loose.copy()
     by_side.sort_by((a, b) => {
       let delta = @cmp.maximum(b.w, b.h) - @cmp.maximum(a.w, a.h)
@@ -326,6 +408,23 @@ fn compact(
   }
   if fit_exact_cover(stable, ordered, anchors, min_pages, stats) is Some(plan) {
     consider(plan, "exact_cover")
+  }
+  // The small-instance solver already enumerates every release set. For
+  // larger updates try the entire anchor list, including low-ranked sprites.
+  if !optimal && ordered.length() > 9 && anchors.length() <= 64 {
+    // A spare page changes the number of corner choices and therefore the
+    // order of the search. It may stay empty. A cheaper fit can still be
+    // found even if the current best already meets the page lower bound.
+    let limit = @cmp.minimum(4, last_page)
+    for pages in min_pages..<=limit {
+      if fit_corners(stable, ordered, anchors, pages, budget, stats)
+        is Some(plan) {
+        consider(plan, "corners")
+        if optimal {
+          break
+        }
+      }
+    }
   }
   // Up to nine items all release sets and all smaller page targets are
   // covered, unless a search was interrupted. The sparse cutoff covers N.

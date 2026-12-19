@@ -16,6 +16,64 @@ function update(width,height,placements,extra=[],move_budget=1) {
   const previous = {width,height,pages,placements};
   return {width,height,previous,move_budget,sprites:placements.map(size).concat(extra)};
 }
+// With room for a spare page the corner search can find a different
+// single-page packing. A successful rebuild must not hide that cheaper fit.
+const spare = update(16,16,[
+  at("r0",0,7,7,7,2),at("r1",9,0,4,1,2),at("r2",0,1,12,1,3),at("r3",8,2,7,12)
+],[[1,2],[1,2],[16,2],[2,1],[6,1],[8,5],[1,2]].map(([w,h],i)=>({id:"r"+(4+i),w,h})));
+for(const move_budget of [3,4,2147483647]){
+  const r=report({...spare,move_budget});
+  assert.deepEqual([r.layout.pages,r.anchor_moves,r.moved_area,r.proof],[1,3,"65","lower_bound"]);
+  assert.deepEqual(r.layout.placements.find(p=>p.id==="r3"),spare.previous.placements[3]);
+}
+// A one-pixel trim on a cell grid must not be charged as padding or
+// appear in the manifest. Check both axes and the largest page dimension.
+for(const scale of [17,1024])for(const transpose of [false,true]){
+  const pin=[[15,0,1,16,3],[12,13,1,3,1],[13,15,1,1,1],[13,0,1,7,3],
+    [8,9,1,1,0],[11,0,1,10,0],[7,9,1,1,0],[7,10,1,6,0]].map(([x,y,w,h,page],i)=>
+    at("r"+i,(transpose?y:x)*scale,(transpose?x:y)*scale,(transpose?h:w)*scale,(transpose?w:h)*scale,page));
+  const added=[[1,6],[3,9],[1,16],[1,7],[1,6],[7,16],[1,1],[1,2],[3,6],[1,6],[1,10]]
+    .map(([w,h],i)=>{
+      const width=w*scale-Number(i===5);
+      return {id:"r"+(i+8),w:transpose?h*scale:width,h:transpose?width:h*scale};
+    });
+  const q=update(16*scale,16*scale,pin,added,4),r=report(q);
+  assert.deepEqual([r.layout.pages,r.anchor_moves,Number(r.moved_area),r.proof],[1,4,27*scale*scale,"lower_bound"]);
+  for(const p of r.layout.placements)assert.deepEqual(size(p),q.sprites.find(s=>s.id===p.id));
+  for(const p of pin.slice(4))assert.deepEqual(r.layout.placements.find(s=>s.id===p.id),p);
+}
+// Retiring the sixth page is feasible. A budget of two also permits
+// targeting four pages, but a failed projection there must not displace
+// the five-page solution. Test both a page and a movement regression.
+const slotCases = [
+  [8,8,24,[
+    at("a00",0,0,4,6,5),at("a01",0,0,7,6,4),at("a02",0,6,8,1),at("r03",4,0,4,6),
+    at("a04",0,0,5,8,1),at("a05",5,0,3,5,1),at("r06",0,0,3,8,2),at("r07",3,0,4,8,2),
+    at("r08",7,0,1,6,2),at("a09",0,0,4,1,3),at("r11",1,5,6,3,3),at("r12",0,6,1,2,4),
+    at("r13",7,0,1,6,4),at("r14",4,6,4,2,4)
+  ]],
+  [16,17,35,[
+    at("r00",0,0,5,1),at("r02",5,12,4,5),at("r03",5,7,4,5),at("r04",0,13,5,4),
+    at("r05",0,8,5,5),at("r06",5,0,4,7),at("a07",9,12,7,5,5),at("r08",9,7,7,5),
+    at("r09",0,1,5,7),at("r11",9,2,7,5),
+    ...[1,2].flatMap(page=>[3,7,11].map(x=>at("bar"+page+"-"+x,x,0,1,17,page))),
+    ...[1,3,5,7,9,11,13].map(x=>at("bar3-"+x,x,0,1,17,3)),
+    at("solid",0,0,16,17,4)
+  ]]
+];
+for(const [width,height,area,pins] of slotCases){
+  const q=update(width,height,pins);
+  for(const s of q.sprites)if(s.id.startsWith("r"))s.id="z"+s.id;
+  assert.equal(report({...q,move_budget:0}).layout.pages,6);
+  for(const move_budget of [1,2,3,5,2147483647]){
+    const r=report({...q,move_budget});
+    assert(r.layout.pages<5 || (r.layout.pages===5 && r.anchor_moves===1 && Number(r.moved_area)===area));
+    if(move_budget===1)assert.equal(r.proof,"lower_bound");
+    assert.deepEqual(report({...q,move_budget,sprites:q.sprites.slice().reverse(),
+      previous:{...q.previous,placements:pins.slice().reverse()}}).layout,r.layout);
+  }
+}
+
 const small = update(3,4,[at("a",1,0,1,3),at("d",0,3,2,1)],[{id:"x",w:3,h:1}]);
 const fixed = report({...small,move_budget:0});
 assert.equal(fixed.proof,"none");
@@ -107,7 +165,18 @@ const clippedShapes = [
 const clipped = update(34,46,[at('old1',17,0,17,23)],
   clippedShapes.map(([w,h],i)=>({id:'new'+i,w,h})));
 const fallback = report(clipped);
-assert(fallback.cover_limit_hit && fallback.cover_nodes===24000);
-assert.equal(fallback.proof,'none');
-assert.deepEqual(fallback.layout,report({...clipped,move_budget:0}).layout);
+assert(fallback.cover_limit_hit && fallback.cover_nodes>23000 && fallback.cover_nodes<=24000);
+assert.deepEqual([fallback.strategy,fallback.proof,fallback.layout.pages,fallback.anchor_moves],
+  ["exact_cover","lower_bound",1,0]);
+// An independent two-page tiling still exhausts all passes and the corner
+// search. An interrupted search must not itself produce a certificate.
+const twoPages = update(32,32,[
+  at("a",0,9,1,21),at("b",19,0,7,9),at("c",11,0,2,9),at("d",0,2,7,30,1),
+],[[23,6],[6,9],[2,23],[6,31],[23,16],[11,9],[29,1],[1,2],
+  [3,25],[3,30],[15,25],[19,5],[5,2],[2,25],[3,2],[2,27],[25,2],[3,3]]
+  .map(([w,h],i)=>({id:"n"+i,w,h})));
+const limited=report(twoPages);
+assert(limited.cover_limit_hit && limited.cover_nodes===24000 && limited.node_limit_hit);
+assert.equal(limited.proof,"none");
+assert.deepEqual(limited.layout,report({...twoPages,move_budget:0}).layout);
 console.log('Exact cover handles scaled pages, mandatory moves, multiple pages and interrupted searches');
