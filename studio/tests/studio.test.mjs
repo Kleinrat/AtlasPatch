@@ -65,7 +65,7 @@ test("built offline UI: all scenes, policies, patch replay, imports, errors, exp
   const {get,downloads,context}=await openStudio();
   assert.equal(get("packer").hidden,false);
   assert.equal(get("nChanged").textContent,"420");
-  assert.equal(get("scenarios").children.length,10);
+  assert.equal(get("scenarios").children.length,11);
   for(const btn of get("scenarios").children){
     await btn.click();await get("verify").click();
     assert.match(get("message").textContent,/校验通过/);
@@ -282,4 +282,87 @@ test("shared links open local scenarios and focus exact IDs only on first load",
   assert.match(missing("sceneNote").textContent,/第二页/);
   const unknown=(await openStudio("?scene=missing&sprite=items%2Fblade-02.png")).get;
   assert.equal(unknown("focusPanel").hidden,true);assert.equal(unknown("nChanged").textContent,"420");
+});
+
+test("reclaim demo, CPU-only fallback, external receipt, repeated delivery and PNG export isolation",async()=>{
+  const {get,downloads}=await openStudio("?scene=reclaim");
+  assert.equal(get("reclaimPanel").hidden,false);
+  assert.match(get("reclaimSummary").textContent,/90 → 55 件 · 3 → 2 页 · 物理搬动 3 件 · 逻辑坐标变化 19 件 · 页表 \[2, 1\]/);
+  assert.match(get("reclaimDetails").textContent,/重复写入 0 B/);
+  assert.match(get("reclaimCost").textContent,/回收 JSON 285 B · PNG 补丁 /);
+  await get("checkGPU").click();
+  assert.match(get("gpuResult").textContent,/不可用.*CPU/);
+  for(const id of ["saveRecipe","saveBase","saveTarget","savePatch"])await get(id).click();
+  const recipe=downloads.get("reclaim.json");
+  assert.equal(recipe.size,285);
+  const wire=await recipe.text(),data=JSON.parse(wire);
+  assert.deepEqual(data.delta.page_ids,[2,1]);
+  const archive=async name=>Zip.loadAsync(await downloads.get(name).arrayBuffer());
+  const manifest=async zip=>JSON.parse(await zip.file("atlas.json").async("string"));
+  const old=await archive("base-atlas.zip"),next=await archive("target-atlas.zip");
+  assert.deepEqual((await manifest(old)).page_ids,[0,1,2]);
+  assert.deepEqual((await manifest(next)).page_ids,[2,1]);
+  const feed=(id,files)=>get(id).onchange({target:{files,value:"selected"}});
+  const loadOld=zip=>feed("baseDir",Object.values(zip.files).map(f=>({
+    name:f.name,webkitRelativePath:"atlas/"+f.name,arrayBuffer:()=>f.async("arraybuffer")
+  })));
+  const send=text=>feed("patchFile",[{name:"reclaim.json",arrayBuffer:async()=>new TextEncoder().encode(text).buffer}]);
+  await get("scenarios").children[0].click();
+  await send(wire);
+  assert.equal(get("reclaimPanel").hidden,true);
+  assert.match(get("message").textContent,/基线|空隙/);
+  await loadOld(old);
+  await send(wire.replace(data.target,"0".repeat(64)));
+  assert.match(get("message").textContent,/目标校验失败/);
+  assert.equal(get("saveTarget").disabled,true);
+  await send(wire);
+  assert.equal(get("reclaimPanel").hidden,false);
+  assert.match(get("reclaimSummary").textContent,/90 → 55 件/);
+  await send(wire);
+  assert.match(get("sceneNote").textContent,/重复写入 0 B/);
+  await send(wire.replace('"moves":','"moves":[],"moves":'));
+  assert.match(get("message").textContent,/重复/);
+  assert.equal(get("saveRecipe").disabled,false);
+  get("policy").value="16";
+  await get("policy").onchange();
+  assert.match(get("reclaimCost").textContent,/JSON 285 B/);
+  await get("verify").click();
+  await get("saveReplay").click();
+  const replay=await manifest(await archive("replayed-atlas.zip"));
+  assert.equal(replay.page_ids,undefined);
+  assert.deepEqual(replay.layout,(await manifest(next)).layout);
+  await loadOld(next);
+  await send(wire);
+  assert.match(get("sceneNote").textContent,/无需再次写入/);
+  await loadOld(old);
+  await feed("patchFile",[{name:"update.atpatch",arrayBuffer:()=>downloads.get("update.atpatch").arrayBuffer()}]);
+  assert.equal(get("reclaimPanel").hidden,true);
+  assert.equal(get("saveRecipe").disabled,true);
+  await get("saveTarget").click();
+  assert.equal((await manifest(await archive("target-atlas.zip"))).page_ids,undefined);
+});
+
+test("GPU audit cancellation and scene changes invalidate an in-flight receipt check",async()=>{
+  const {get,context}=await openStudio("?scene=reclaim");
+  const gl={NO_ERROR:0,getError:()=>0,isContextLost:()=>false};
+  const create=context.document.createElement;
+  context.document.createElement=tag=>tag==="canvas"?{getContext:()=>gl}:create(tag);
+  let resolveFrame;
+  context.requestAnimationFrame=callback=>{resolveFrame=callback;};
+  const gpu=get("checkGPU");
+  const pending=gpu.click();
+  assert.equal(gpu.textContent,"取消复验");
+  await gpu.click();
+  await pending;
+  assert.match(get("gpuResult").textContent,/已取消/);
+  const second=gpu.click();
+  for(let i=0;i<1000&&!resolveFrame;i++)await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal(typeof resolveFrame,"function");
+  const switched=get("scenarios").children[0].click();
+  resolveFrame();
+  await Promise.all([second,switched]);
+  assert.equal(get("gpuResult").textContent,"");
+  assert.equal(get("reclaimPanel").hidden,true);
+  assert.equal(gpu.disabled,true);
+  assert.equal(get("nChanged").textContent,"420");
 });

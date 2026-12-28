@@ -103,12 +103,25 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     for(const img of atlas.images) hashes.push(await sha(img.data));
     return sha(utf8(JSON.stringify([layout(atlas.layout),hashes])));
   }
+  // The page recipe reader needs the original JSON tokens (including duplicate
+  // keys and non-integer literals). Keep ordinary PNG imports backward compatible.
+  const manifests=new WeakMap();
+  function pageIds(ids,pages){
+    assert(Array.isArray(ids)&&ids.length===pages&&new Set(ids).size===pages&&
+      ids.every(i=>integer(i)&&i>=0&&i<=2147483647),"物理页表无效");
+    return ids.slice();
+  }
   async function readAtlas(read) {
-    const raw=JSON.parse(new TextDecoder().decode(await read("atlas.json")));
+    const bytes=new Uint8Array(await read("atlas.json"));
+    const raw=JSON.parse(new TextDecoder().decode(bytes));
     assert(raw.format===atlasFormat,"需要 AtlasPatch 的 atlas.json");
     const plan=layout(raw.layout),images=[];
+    const ids=raw.page_ids===undefined?undefined:pageIds(raw.page_ids,plan.pages);
     for(let i=0;i<plan.pages;i++) images.push(decode(await read("page-"+i+".png")));
-    return validated(plan,images);
+    const atlas=validated(plan,images);
+    if(ids)atlas.page_ids=ids;
+    manifests.set(atlas,bytes);
+    return atlas;
   }
   function fromFiles(files){
     const list=Array.from(files);
@@ -121,9 +134,12 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
   }
   const archiveDate=new Date(Date.UTC(2000,0,1,12));
   function add(zip,name,bytes){zip.file(name,bytes,{date:archiveDate,createFolders:false});}
-  async function writeAtlas(atlas){
+  // Legacy delivery deliberately omits physical IDs. Only explicit page-table
+  // exports opt in, so a dense PNG replay cannot inherit stale mappings.
+  async function writeAtlas(atlas,ids){
     const zip=new Zip();
-    add(zip,"atlas.json",JSON.stringify({format:atlasFormat,layout:layout(atlas.layout)}));
+    const page_ids=ids===undefined?undefined:pageIds(ids,atlas.layout.pages);
+    add(zip,"atlas.json",JSON.stringify({format:atlasFormat,layout:layout(atlas.layout),page_ids}));
     atlas.images.forEach((p,i)=>add(zip,"page-"+i+".png",
       compactPNG(p.width*p.height,encode(p),()=>p)));
     return zip.generateAsync({type:"uint8array",compression:"STORE"});
@@ -336,6 +352,7 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     }
     return results;
   }
-  return {layout,validated,blank,decode,encode,crop,copyRect,identity,readAtlas,fromFiles,writeAtlas,changed,dirtyRuns,regions,compare,delivery,
+  return {layout,validated,blank,decode,encode,crop,copyRect,identity,sha,pageIds,manifestBytes:atlas=>manifests.get(atlas)?.slice(),
+    readAtlas,fromFiles,writeAtlas,changed,dirtyRuns,regions,compare,delivery,
     difference,makePatch,openPatch,applyPatch,replace,pack,packReport:atlas=>reports.get(atlas)};
 }

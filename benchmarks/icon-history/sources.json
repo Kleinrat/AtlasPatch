@@ -1,0 +1,50 @@
+[
+  {
+    "package": "simple-icons",
+    "version": "11.0.0",
+    "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-11.0.0.tgz",
+    "sha256": "34b34c206221cb129d18a2fc74f891cdb0d9b9986058eae57e1ea0e6c6f302f7",
+    "integrity": "sha512-n6z6fQwODmhRfy4RBkNmnP67yzqGUa/0ETJDkMX8Fl2riLSl1O8nB3qAl5Ij0oyEwgYC0WbMLXn1dkyYSTDs1w==",
+    "bytes": 6207176
+  },
+  {
+    "package": "simple-icons",
+    "version": "12.0.0",
+    "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-12.0.0.tgz",
+    "sha256": "f1cd71951c4b50973204e83c82b733f1be9318796ce81eb372b7d7e9d40f148f",
+    "integrity": "sha512-KsqyGTRS1c9hp1oGEspCdp8qbqljjH199pUZZWR3DeStg2RBjzB3EJT9kLZ8tPlIrWOyktjj+TIgDQphYHq7XQ==",
+    "bytes": 6518739
+  },
+  {
+    "package": "simple-icons",
+    "version": "13.0.0",
+    "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-13.0.0.tgz",
+    "sha256": "95eff7ec9779578c91f9816cb82431bc7cce18375046845ec73c9876cf16c3bd",
+    "integrity": "sha512-emybHoFXO9IorOH8Uy8GwavS1oOQk6bVMxrIAXztNn/EcRc17yHmJM6XpUUd1CcDpax0dHAbpqvGp4hqWlQapg==",
+    "bytes": 6540389
+  },
+  {
+    "package": "simple-icons",
+    "version": "14.0.0",
+    "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-14.0.0.tgz",
+    "sha256": "5c6ccc292fe1e45c9a1716e6a18e76b5a333d5d4effba8faa26b44f6c38a3ecf",
+    "integrity": "sha512-29qvtBEvo+xuGxMooUWHEgp7ZvaRrkgPwLdg/B909T1/uoYiUrekOqBRZywAvV2JRlxLUjB6e1gWgtWup7R18Q==",
+    "bytes": 6297089
+  },
+  {
+    "package": "simple-icons",
+    "version": "15.0.0",
+    "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-15.0.0.tgz",
+    "sha256": "1464e8fb8cb1197b81d1d14c3d6e3361e79ab27a953c0f74f8865811401ee603",
+    "integrity": "sha512-r6iy7Oqu13XZZ0IFcoqZnNkb8dqJwc+lyZW6KV/C/cbCJVMEMmPKNlntMrOfzVzzx+Uj8p9m13vOHWzU29jCVw==",
+    "bytes": 6297090
+  },
+  {
+    "package": "simple-icons",
+    "version": "16.0.0",
+    "url": "https://registry.npmjs.org/simple-icons/-/simple-icons-16.0.0.tgz",
+    "sha256": "6b980504aba52fccdc723436f7b599c50a2e8b88bb8738d6088cb6cac1dad213",
+    "integrity": "sha512-FPA/dxEy0dfXplKhPhqFI6KoPKAhe7t75emZ5i1T1vmqCYwboCqVNezRWaMmPkBazpHKmMAnaUYxoYsfRoDnZQ==",
+    "bytes": 6381759
+  }
+]

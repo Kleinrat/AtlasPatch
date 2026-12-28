@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "Kleinrat/atlaspatch/src/atlas"
 
 import {
@@ -16,9 +16,19 @@ pub fn pack(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Resul
 
 pub fn pack_with_report(Int32, Int32, Array[Sprite], Layout?, move_budget? : Int32) -> Result[PackReport, String]
 
+pub fn page_delta(Layout, Array[Int32], Layout, Array[Int32]) -> Result[PageDelta, String]
+
 pub fn patch_regions(Int32, Int32, Int32, Array[TileRun]) -> Result[Array[PatchRegion], String]
 
+pub fn plan_migration(Layout, Layout, before_ids~ : Array[Int32], after_ids~ : Array[Int32], before_keys~ : Map[String, String], target_keys~ : Map[String, String], max_staging_bytes? : Int64, max_step_bytes? : Int32, allow_copy? : Bool) -> Result[MigrationPlan, String]
+
 pub fn plan_uploads(Int32, Int32, Int32, Array[TileRun], call_cost? : Int32, max_calls? : Int32) -> Result[UploadPlan, String]
+
+pub fn reclaim_pages(Layout, Array[Int32], Array[String], move_budget? : Int32, max_moved_area? : Int64, pinned? : Array[String], max_trials? : Int32, max_retries? : Int32) -> Result[PagePlan, String]
+
+pub fn refresh_grid(Layout, Array[Int32], Array[String], cell_width~ : Int32, cell_height~ : Int32, fresh_ids? : Array[Int32], pinned? : Array[String], move_budget? : Int32, max_moved_area? : Int64) -> Result[GridRefresh, String]
+
+pub fn replay_pages(Layout, Array[Int32], PageDelta) -> Result[Layout, String]
 
 pub fn update_variants(Layout, Layout, before_keys? : Map[String, String], target_keys? : Map[String, String], extra_moves? : Int32) -> Result[Array[LayoutVariant], String]
 
@@ -27,6 +37,37 @@ pub fn validate_layout(Layout) -> Result[Unit, String]
 // Errors
 
 // Types and methods
+type AtlasStream
+pub fn AtlasStream::acknowledge(Self, MigrationTicket, MigrationFrame) -> Result[Unit, String]
+pub fn AtlasStream::begin(Self, Int64, Layout, Array[Int32], Map[String, String], max_bytes? : Int32, max_calls? : Int32, max_staging_bytes? : Int64, allow_copy? : Bool) -> Result[MigrationTicket, String]
+pub fn AtlasStream::cancel(Self, MigrationTicket) -> Result[Unit, String]
+pub fn AtlasStream::commit(Self, MigrationTicket) -> Result[Int64, String]
+pub fn AtlasStream::device_lost(Self) -> Unit
+pub fn AtlasStream::is_lost(Self) -> Bool
+pub fn AtlasStream::lookup(Self, String) -> SpriteHandle?
+pub fn AtlasStream::new(Layout, Array[Int32], Map[String, String]) -> Result[Self, String]
+pub fn AtlasStream::next_frame(Self, MigrationTicket) -> Result[MigrationFrame?, String]
+pub fn AtlasStream::resolve(Self, SpriteHandle) -> Int32?
+pub fn AtlasStream::restore(Self, max_bytes? : Int32, max_calls? : Int32, max_staging_bytes? : Int64) -> Result[MigrationTicket, String]
+pub fn AtlasStream::revision(Self) -> Int64
+pub fn AtlasStream::snapshot(Self) -> (Layout, Array[Int32], Map[String, String])
+
+#derive(@json.ToJson)
+pub struct GridRefresh {
+  layout : Layout
+  page_ids : Array[Int32]
+  retired_ids : Array[Int32]
+  added : Array[String]
+  removed : Array[String]
+  moves : Int32
+  moved : Array[String]
+  moved_area : Int64
+  logical_changes : Int32
+  invalidated : Array[String]
+  exact_numbering : Bool
+}
+pub fn GridRefresh::to_json(Self) -> @json.Json
+
 #derive(@json.FromJson, @json.ToJson)
 pub(all) struct Layout {
   width : Int32
@@ -56,6 +97,61 @@ pub struct LayoutVariant {
 }
 pub fn LayoutVariant::to_json(Self) -> @json.Json
 
+pub struct MigrationFrame {
+  start : Int32
+  bytes : Int64
+  // private fields
+}
+pub fn MigrationFrame::steps(Self) -> Array[MigrationStep]
+
+pub(all) enum MigrationKind {
+  Copy
+  Upload
+}
+pub impl @json.ToJson for MigrationKind
+
+#derive(@json.ToJson)
+pub struct MigrationPage {
+  page : Int32
+  reuse : Int32
+}
+pub fn MigrationPage::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub struct MigrationPlan {
+  pages : Array[MigrationPage]
+  steps : Array[MigrationStep]
+  staging_bytes : Int64
+  copy_bytes : Int64
+  upload_bytes : Int64
+}
+pub fn MigrationPlan::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub struct MigrationStep {
+  kind : MigrationKind
+  source : Int32
+  sx : Int32
+  sy : Int32
+  page : Int32
+  x : Int32
+  y : Int32
+  w : Int32
+  h : Int32
+}
+pub fn MigrationStep::to_json(Self) -> @json.Json
+
+pub struct MigrationTicket {
+  revision : Int64
+  restoring : Bool
+  staging_bytes : Int64
+  copy_bytes : Int64
+  upload_bytes : Int64
+  step_count : Int32
+  // private fields
+}
+pub fn MigrationTicket::pages(Self) -> Array[MigrationPage]
+
 #derive(@json.ToJson)
 pub struct PackReport {
   layout : Layout
@@ -74,6 +170,41 @@ pub struct PackReport {
   cover_limit_hit : Bool
 }
 pub fn PackReport::to_json(Self) -> @json.Json
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct PageDelta {
+  page_ids : Array[Int32]
+  removed : Array[(Int32, Int32)]
+  moves : Array[(Int32, Int32, Int32, Int32)]
+}
+pub fn PageDelta::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+pub fn PageDelta::to_json(Self) -> @json.Json
+
+#derive(@json.ToJson)
+pub struct PagePlan {
+  layout : Layout
+  page_ids : Array[Int32]
+  retired_ids : Array[Int32]
+  moves : Int32
+  moved : Array[String]
+  moved_area : Int64
+  logical_changes : Int32
+  invalidated : Array[String]
+  exact_numbering : Bool
+  saved_bytes : Int64
+  staging_upper_bytes : Int64
+  page_lower_bound : Int32
+  optimal : Bool
+  proof : String
+  status : String
+  strategy : String
+  trials : Int32
+  local_releases : Int32
+  retries : Int32
+  search_nodes : Int32
+  limit_hit : Bool
+}
+pub fn PagePlan::to_json(Self) -> @json.Json
 
 #derive(@json.ToJson)
 pub struct PatchRegion {
@@ -113,6 +244,15 @@ pub(all) struct Sprite {
 }
 pub fn Sprite::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 pub fn Sprite::to_json(Self) -> @json.Json
+
+pub struct SpriteHandle {
+  id : String
+  page_id : Int32
+  x : Int32
+  y : Int32
+  w : Int32
+  h : Int32
+}
 
 #derive(@json.FromJson)
 pub(all) struct TileRun {

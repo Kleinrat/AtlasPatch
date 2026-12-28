@@ -76,6 +76,12 @@ function suspend(){
   status("图形上下文丢失，航行已冻结，等待浏览器恢复…",true);
   el("verify").textContent="等待重建纹理";
 }
+// Loss is visible to the device before the DOM event is delivered.
+// Freeze the session before *any* input can mutate the last good state.
+function flightReady(){
+  if(ready&&gl.isContextLost())suspend();
+  return ready;
+}
 function unchanged(before,after){
   return Object.keys(before).every(key=>before[key]===after[key]);
 }
@@ -203,7 +209,7 @@ async function compare(task){
   } finally {if(active===task)scratch.dispose();}
 }
 async function run(job,request){
-  if(!ready||active)return;
+  if(!flightReady()||active)return;
   const task={job,request};
   active=task;controls();
   try{await job(task);}catch(error){if(active===task)failed(error);}
@@ -216,8 +222,7 @@ async function run(job,request){
   }
 }
 function frame(now){
-  if(ready&&gl.isContextLost())suspend();
-  if(ready){
+  if(flightReady()){
     try{
       if(then&&!document.hidden&&!game.state.paused){
         samples.push(now-then);
@@ -256,22 +261,26 @@ el("save").onclick=()=>{
     el("exportNote").textContent="浏览器无法启动下载，记录仍保留在当前页面。请检查下载权限后重试。";
   }
 };
-el("reset").onclick=()=>game.reset();
-el("pilot").onclick=()=>{game.state.auto=!game.state.auto;game.state.goal=game.state.y;};
+el("reset").onclick=()=>{if(flightReady())game.reset();};
+el("pilot").onclick=()=>{
+  if(!flightReady())return;
+  game.state.auto=!game.state.auto;game.state.goal=game.state.y;
+};
 el("pause").onclick=()=>{
+  if(!flightReady())return;
   const paused=game.state.paused=!game.state.paused;
   el("pause").textContent=paused?"继续":"暂停";el("pauseNote").hidden=!paused;then=0;
 };
 window.addEventListener("keydown",e=>{
-  if(!ready||e.target.tagName==="SELECT"||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(!flightReady()||e.target.tagName==="SELECT"||e.altKey||e.ctrlKey||e.metaKey)return;
   if(["ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();keys.add(e.key);}
 });
 window.addEventListener("keyup",e=>keys.delete(e.key));
 window.addEventListener("blur",()=>keys.clear());
 document.addEventListener("visibilitychange",()=>{then=0;keys.clear();});
 function point(e){const r=canvas.getBoundingClientRect();game.steer((e.clientY-r.top)*480/r.height);}
-canvas.onpointerdown=e=>{if(ready){canvas.setPointerCapture(e.pointerId);point(e);}};
-canvas.onpointermove=e=>{if(ready&&canvas.hasPointerCapture(e.pointerId))point(e);};
+canvas.onpointerdown=e=>{if(flightReady()){canvas.setPointerCapture(e.pointerId);point(e);}};
+canvas.onpointermove=e=>{if(flightReady()&&canvas.hasPointerCapture(e.pointerId))point(e);};
 canvas.addEventListener("webglcontextlost",e=>{
   e.preventDefault();suspend();
 });
@@ -283,7 +292,7 @@ canvas.addEventListener("webglcontextrestored",()=>{
 if(window.location&&new URLSearchParams(window.location.search).get("recovery")==="1"){
   el("exercise").hidden=false;
   el("exercise").onclick=()=>{
-    if(!ready||active)return;
+    if(!flightReady()||active)return;
     const ext=gl.getExtension("WEBGL_lose_context");
     if(!ext){status("此浏览器不支持模拟上下文丢失。",true);return;}
     canvas.addEventListener("webglcontextlost",()=>{
@@ -294,6 +303,7 @@ if(window.location&&new URLSearchParams(window.location.search).get("recovery")=
     },{once:true});
     el("apply").onclick();
     ext.loseContext();
+    if(gl.isContextLost())suspend();
   };
 }
 try{

@@ -28,6 +28,8 @@ priv struct SearchStats {
   mut nodes : Int32
   mut node_limit_hit : Bool
   mut region_limit_hit : Bool
+  mut releases : Int32
+  mut retries : Int32
   mut cover_nodes : Int32
   mut cover_limit_hit : Bool
 }
@@ -39,6 +41,8 @@ fn SearchStats::new() -> SearchStats {
     nodes: 0,
     node_limit_hit: false,
     region_limit_hit: false,
+    releases: 0,
+    retries: 0,
     cover_nodes: 0,
     cover_limit_hit: false,
   }

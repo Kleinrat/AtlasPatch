@@ -1,15 +1,21 @@
 # AtlasPatch
 
-更新游戏道具、地图标记或界面图标时，可以指定允许移动的旧图数量，比较各布局占用的纹理页和实际传输字节，并规划 RGBA8 局部上传。核心只依赖 MoonBit 标准库。
+更新游戏道具、地图标记或界面图标时，可以指定允许移动的旧图数量，比较各布局占用的纹理页和实际传输字节，并规划 RGBA8 局部上传。0.8.1 可以从已有图集中回收任意物理页，生成删除与搬位记录，并在分帧迁移完成后一次性切换页表。核心只依赖 MoonBit 标准库。
 
-## 在另一个工程中试用
+## 使用 0.8.1
 
-使用 `moonc -v` 确认编译器为 `1.0.0-rc1` 或更高版本。新电脑需要 Git 和 MoonBit 工具链。[安装 MoonBit](https://www.moonbitlang.com/download/)
+用 `moonc -v` 确认编译器为 `1.0.0-rc3` 或更高版本。[安装 MoonBit](https://www.moonbitlang.com/download/) 后，JS 测试还需 Node.js，native 测试还需 C 编译器。
 
-第一次试用可以运行 `moon new --user example atlas-trial`，再运行 `cd atlas-trial`。已有 MoonBit 模块可在模块目录运行下列安装命令。
+- **完整源码**　在含 `moon.mod` 的根目录运行 `(cd examples/consumer && moon test . --target js)`。`examples/moon.work` 会引用同一份源码。要单独试下方三个测试，可将第二段代码保存为 `examples/consumer/atlas_test.mbt` 并在该目录运行 `moon test atlas_test.mbt --target js`。示例工程已声明导入。
+- **核心库源码**　如果解压后只有库和测试，在含 `moon.mod` 的目录运行 `moon test --target js`。该包不含示例工程、PNG 工具或离线页面。
+- **从 Mooncakes 安装**　在独立模块中使用下方命令。安装后可运行三个测试。
+
+## 在另一个工程中安装
+
+首次试用可运行 `moon new --user example atlas-trial`，再运行 `cd atlas-trial`。已有模块可直接进入模块目录。
 
 ```sh
-moon add Kleinrat/atlaspatch@0.8.0
+moon add Kleinrat/atlaspatch@0.8.1
 ```
 
 在使用方包的 `moon.pkg` 中为下面的测试声明依赖。新建的 `atlas-trial` 可以使用根目录的 `moon.pkg`。
@@ -20,7 +26,7 @@ import {
 } for "test"
 ```
 
-将下例保存到同一目录的 `atlas_test.mbt`。安装了 Node.js 可以运行 `moon test --target js`，有 C 编译器可以运行 `moon test --target native`。这两个测试分别检查添加素材后旧图保留原位，以及右下角的上传范围是否正确。要在应用源码里调用这些接口，使用同一导入路径并移除 `for "test"`。
+将下例保存到同一目录的 `atlas_test.mbt`。安装了 Node.js 可以运行 `moon test --target js`，有 C 编译器可以运行 `moon test --target native`。这三个测试分别检查旧图保留原位、右下角上传边界，以及从物理页表回放删减。要在应用源码里调用这些接口，使用同一导入路径并移除 `for "test"`。
 
 ```moonbit
 ///|
@@ -45,7 +51,42 @@ test "clip the bottom-right tile to an existing texture" {
   assert_true(r.x == 8 && r.y == 8 && r.w == 2 && r.h == 1)
   assert_true(@atlas.plan_uploads(10, 9, 4, []).unwrap().bytes == 0L)
 }
+
+///|
+test "retire the sparse first page and replay without repacking" {
+  let before : @atlas.Layout = {
+    width: 4, height: 2, pages: 3,
+    placements: [
+      { id: "a", page: 0, x: 0, y: 0, w: 2, h: 2 },
+      { id: "b", page: 1, x: 0, y: 0, w: 2, h: 2 },
+      { id: "c", page: 2, x: 0, y: 0, w: 2, h: 2 },
+      { id: "d", page: 1, x: 2, y: 0, w: 2, h: 2 },
+    ],
+  }
+  let ids = [17, 41, 82]
+  let cut = @atlas.reclaim_pages(before, ids, ["a", "b", "c", "d"],
+    pinned=["c"], move_budget=1).unwrap()
+  assert_eq(cut.retired_ids, [17])
+  assert_eq(cut.moved, ["a"])
+  let delta = @atlas.page_delta(before, ids, cut.layout, cut.page_ids).unwrap()
+  let replay = @atlas.replay_pages(before, ids, delta).unwrap()
+  assert_eq(replay.pages, 2)
+  assert_eq(delta.page_ids, [82, 41])
+  let fresh = @atlas.refresh_grid(replay, delta.page_ids,
+    ["a", "b", "c", "d", "e"], cell_width=2, cell_height=2,
+    fresh_ids=[93], pinned=["c"]).unwrap()
+  assert_eq(fresh.added, ["e"])
+  assert_eq(fresh.moves, 0)
+  assert_eq(fresh.logical_changes, 0)
+  assert_eq(fresh.page_ids, [82, 41, 93])
+}
 ```
+
+## 在渲染器中接续更新
+
+`reclaim_pages` 仅处理删减与搬位。`page_ids[i]` 是第 i 个逻辑页对应的物理标识，保留的物理标识允许变更逻辑页号。若图块等大且对齐，调用 `refresh_grid` 时传入上次成功显示的布局、页表和完整目标 ID 集。默认不搬动仍在用的图块。超出旧容量时用 `fresh_ids` 指定恰好所需的新物理页标识。混合尺寸与改尺寸可先使用 `pack_with_report`。传输 `PageDelta` 时请另行绑定基线和目标的页表、布局及整页像素。示例中的 `unwrap()` 仅用于测试。
+
+`plan_migration` 需要宿主提供能标识精确像素的内容键，空隙须为全零。分帧执行时可用 `AtlasStream::new` 保存上次成功的版本。先调用 `begin`，再用 `next_frame` 取出一批操作。执行成功后调用 `acknowledge`。所有批次完成且读回正确后，在同一绘制边界提交新纹理和 `commit`。失败则 `cancel`，设备丢失后走 `device_lost` 和 `restore`。宿主需要保留可重建像素的来源。
 
 ## 理解布局报告
 
@@ -59,7 +100,7 @@ test "clip the bottom-right tile to an existing texture" {
 
 ## 选择方案与上传纹理
 
-v0.8.0 新增 `update_variants`。传入旧布局和初步目标布局，返回供调用方编码比较的候选。可选内容键提示同尺寸像素复用，`extra_moves` 限制内容交换额外移动的件数。请保留初步目标，逐个测量交付文件后一起交给 `choose_update`。[运行换色示例](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.0/examples/consumer/variants_test.mbt)可检查哪些 ID 交换了坐标。
+v0.8.0 新增 `update_variants`。传入旧布局和初步目标布局，返回供调用方编码比较的候选。可选内容键提示同尺寸像素复用，`extra_moves` 限制内容交换额外移动的件数。请保留初步目标，逐个测量交付文件后一起交给 `choose_update`。[运行换色示例](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.1/examples/consumer/variants_test.mbt)可检查哪些 ID 交换了坐标。
 
 `choose_update` 接收同一次更新的多份 `UpdateCandidate`，比较页数、移动件数、移动面积和调用方测得的传输字节。可选 `Memory`、`Traffic`、`Stable` 或 `Balanced`。先按上限过滤，再从可行的候选中选择。没有满足约束的方案时，`selected` 为 `None`。
 
@@ -69,6 +110,10 @@ v0.8.0 新增 `update_variants`。传入旧布局和初步目标布局，返回�
 
 混合尺寸布局在满足密铺条件时可进行有上限的精确覆盖回溯。`cover_nodes` 计入 `search_nodes`。`cover_limit_hit` 标记是否有方向触及上限。最终证明状态请读取 `optimal` 和 `proof`。
 
-[决策与上传测试](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.0/examples/consumer/update_test.mbt) · [WebGL 2 试玩](https://kleinrat.github.io/AtlasPatch/arcade.html)
+[决策与上传测试](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.1/examples/consumer/update_test.mbt) · [WebGL 2 试玩](https://kleinrat.github.io/AtlasPatch/arcade.html)
 
-[源码和验证记录](https://github.com/Kleinrat/AtlasPatch) · [下载 PNG 工具和离线 Studio](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.8.0) · [在线示例](https://kleinrat.github.io/AtlasPatch/)
+## 试用 PNG 工具和离线 Studio
+
+[下载 0.8.1 完整发行包](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.1/AtlasPatch-0.8.1.zip)并按[校验文件](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.1/SHA256SUMS)核对摘要。解压后可直接打开 `studio/AtlasPatch-Studio.html`、`studio/AtlasPatch-Arcade.html` 或 `out/AtlasPatch-Migration.html`。命令行工具位于 `cli/atlaspatch.py`。仅安装 Mooncakes 库时不包含这些文件。
+
+[源码和验证记录](https://github.com/Kleinrat/AtlasPatch) · [在线示例](https://kleinrat.github.io/AtlasPatch/)

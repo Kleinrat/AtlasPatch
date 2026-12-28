@@ -15,5 +15,7 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install-moonbit.sh"
           bash "$RUNNER_TEMP/install-moonbit.sh"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Install from Mooncakes and test an external JS and native consumer
+      - name: Check the MoonBit compiler version
+        run: sh scripts/verify.sh compiler
+      - name: Install from Mooncakes and test an external consumer on four backends
         run: sh scripts/verify-registry.sh

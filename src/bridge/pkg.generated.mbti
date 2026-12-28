@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "Kleinrat/atlaspatch/src/bridge"
 
 // Values
@@ -12,7 +12,17 @@ pub fn layout_json(String) -> String
 
 pub fn layout_report_json(String) -> String
 
+pub fn migration_json(String) -> String
+
+pub fn page_delta_json(String) -> String
+
+pub fn reclaim_json(String) -> String
+
+pub fn refresh_grid_json(String) -> String
+
 pub fn regions_json(String) -> String
+
+pub fn replay_pages_json(String) -> String
 
 pub fn uploads_json(String) -> String
 

@@ -8,7 +8,12 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-from PIL import Image
+try:
+    from PIL import Image
+except ModuleNotFoundError as exc:
+    if __name__ != "__main__" or exc.name != "PIL":
+        raise
+    sys.exit("AtlasPatch: Pillow is required. Run python3 -m pip install -r requirements.txt in the project root.")
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "cli/atlaspatch.py"
@@ -88,7 +93,13 @@ def run(root, rolling):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as temp:
-        base = Path(temp)
-        print(json.dumps({"rotation": run(base / "rotation", False),
-                          "scroll": run(base / "scroll", True)}, indent=2))
+    try:
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            print(json.dumps({"rotation": run(base / "rotation", False),
+                              "scroll": run(base / "scroll", True)}, indent=2))
+    except subprocess.CalledProcessError as exc:
+        # The CLI or Node has already written its diagnostic to stderr.
+        sys.exit(exc.returncode)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(f"AtlasPatch: {exc}")

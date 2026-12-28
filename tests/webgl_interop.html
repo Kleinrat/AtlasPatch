@@ -1,0 +1,145 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AtlasPatch public consumer WebGL regression</title>
+<img hidden src="/hold" alt="">
+<iframe width="1220" height="1050" title="glyphs" id="app" src="/migration.html"></iframe>
+<script>
+const app=document.getElementById("app");
+app.addEventListener("load",async()=>{
+  const win=app.contentWindow,doc=win.document;
+  const $=id=>doc.getElementById(id),text=id=>$(id).textContent;
+  const assert=(ok,where)=>{if(!ok)throw new Error(where);};
+  async function until(ok,label){
+    const t=performance.now();
+    while(!ok()){
+      assert(performance.now()-t<10000,"timeout "+label);
+      await new Promise(resolve=>win.requestAnimationFrame(resolve));
+    }
+  }
+  const idle=()=>$("gpu").getAttribute("aria-busy")==="false";
+  const byKey=key=>doc.querySelector('[data-key="'+key+'"]');
+  const report={runs:[]};
+  try{
+    await until(idle,"boot");
+    const demo=JSON.parse(text("data"));
+    const field=$("glyphs"),gl=field.getContext("webgl2");
+    assert(gl&&!field.hidden,"WebGL 2 unavailable");
+    const info=gl.getExtension("WEBGL_debug_renderer_info");
+    report.renderer=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):"unavailable";
+    report.webgl=gl.getParameter(gl.VERSION);
+    report.host=demo.initial.ids;
+    report.retained=demo.filtered.layout.placements.map(p=>p.id);
+    const read=gl.readPixels.bind(gl);
+    const {width,height}=field;
+    // Build the visual oracle directly from the recorded host/target pages.
+    // The strip's nearest-neighbour glyphs are 48 px with a 6 px inset.
+    function verify(key){
+      const frame=demo[key],pixels=new Uint8Array(width*height*4);
+      const expected=new Uint8Array(pixels.length);
+      const pages=frame.rgba.map(s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)));
+      read(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+      assert(gl.getError()===gl.NO_ERROR,"draw readback");
+      for(const [i,id] of report.retained.entries()){
+        const p=frame.layout.placements.find(x=>x.id===id);
+        for(let y=0;y<48;y++)for(let x=0;x<48;x++){
+          const pos=4*((p.y+Math.floor(y/6))*frame.layout.width+p.x+Math.floor(x/6));
+          const row=height-1-(Math.floor(i/16)*60+6+y);
+          expected.set(pages[p.page].subarray(pos,pos+4),4*(row*width+i%16*60+6+x));
+        }
+      }
+      const wrong=pixels.findIndex((v,i)=>v!==expected[i]);
+      assert(wrong<0&&pixels.some(v=>v!==0),key+" wrong pixel byte "+wrong);
+      assert(text("gpu-status").includes("逐字节一致"),key+" textures");
+      assert(text("gpu-page").endsWith("#"+frame.ids.join(" #")),key+" physical IDs");
+      return pixels;
+    }
+    const first=verify("filtered");
+    app.width="380";
+    await new Promise(resolve=>win.requestAnimationFrame(resolve));
+    assert(doc.documentElement.scrollWidth<=win.innerWidth,"mobile overflow");
+    app.width="1220";
+    let trace,frames,lost=0,restored=0;
+    const reset=()=>{
+      trace={copy:0,upload:0,read:0};
+      frames=new Map();
+    };
+    field.addEventListener("webglcontextlost",()=>lost++);
+    field.addEventListener("webglcontextrestored",()=>restored++);
+    for(const [kind,key,index] of [["copy","copyTexSubImage2D",6],["upload","texSubImage2D",4],["read","readPixels",2]]){
+      const native=gl[key].bind(gl);
+      gl[key]=(...args)=>{
+        native(...args);
+        const n=args[index]*args[index+1]*4,t=doc.timeline.currentTime;
+        const frame=frames.get(t)??{calls:0,bytes:0};
+        frame.calls++;frame.bytes+=n;frames.set(t,frame);
+        trace[kind]+=n;
+      };
+    }
+    function check(key,receipt){
+      const record=demo[receipt],{layout,ids}=demo[key];
+      if(record)for(const kind of ["copy","upload"])
+        assert(trace[kind]===Number(record[kind+"_bytes"]),receipt+" "+kind);
+      assert(trace.read===ids.length*layout.width*layout.height*4,key+" texture reads");
+      const actual=text("gpu-metrics").match(/\d+/g).map(Number);
+      assert(String(actual)===String([trace.copy,trace.upload,trace.read]),key+" counter");
+      const maxBytes=Math.max(...Array.from(frames.values(),f=>f.bytes));
+      const maxCalls=Math.max(...Array.from(frames.values(),f=>f.calls));
+      assert(maxBytes<=512&&maxCalls<=2,key+" frame budget");
+      assert(text("gpu-generation").endsWith(frames.size+" 帧"),key+" frame count");
+      assert(text("name")===demo.selected,key+" selected ID");
+      const screen=verify(key);
+      report.runs.push({key,receipt,ids,...trace,frames:frames.size,maxBytes,maxCalls,selected:text("name")});
+      return screen;
+    }
+    async function apply(key,receipt){
+      reset();
+      if(receipt==="repeat")$("again").click();else byKey(key).click();
+      await until(idle,key);
+      return check(key,receipt);
+    }
+    $("pinned").click();
+    await apply("initial");
+    await apply("filtered","filter");
+    await apply("one","one_move");
+    await apply("filtered");
+    const compact=await apply("compact","migrate");
+    assert(first.every((b,i)=>b===compact[i]),"glyphs changed during compaction");
+    await apply("compact","repeat");
+    const colour=await apply("restored","repaint");
+    assert(colour.some((b,i)=>b!==compact[i]),"recolour not visible");
+
+    reset();byKey("initial").click();
+    await until(()=>trace.copy+trace.upload>0,"partial transfer");
+    assert(!idle()&&!$("lose").disabled,"context loss extension");
+    $("lose").click();await until(()=>lost===1,"loss");
+    reset();await until(()=>restored===1&&idle(),"restore");
+    const recover=check("restored","restore");
+    assert(colour.every((b,i)=>b===recover[i]),"recovery changed pixels");
+    assert(text("again")==="应用所选目标","interrupted target");
+    report.recovery={lost,restored,interrupted:"initial",committed:"restored"};
+    const growth=await apply("regrown","grow");
+    assert(first.every((b,i)=>b===growth[i]),"replenishing the grid changed the visible glyphs");
+    assert(String(demo.regrown.ids)==="102,103,104,105","unexpected private page IDs");
+    await apply("regrown","repeat");
+    // Simulate missing WebGL only in a second document. The main frame above
+    // always executes the original generated artifact byte for byte.
+    const fallback=document.createElement("iframe");
+    const body=await (await fetch("/migration.html")).text();
+    const shim='<script>const orig=HTMLCanvasElement.prototype.getContext;'+
+      'HTMLCanvasElement.prototype.getContext=function(k,...args){return k==="webgl2"?null:orig.call(this,k,...args)};<\/script>';
+    fallback.srcdoc=body.replace("<style>",shim+"<style>");
+    document.body.append(fallback);
+    const alt=id=>fallback.contentDocument.getElementById(id);
+    await until(()=>alt("gpu-status")?.textContent.includes("不可用"),"fallback");
+    fallback.contentDocument.querySelector('[data-key="compact"]').click();
+    alt("pinned").click();
+    assert(alt("name").textContent===demo.selected&&alt("count").textContent==="2 / 4","CPU fallback");
+    report.fallback=alt("gpu-status").textContent;
+    report.ok=true;
+  }catch(error){
+    report.error=String(error);
+    report.status=text("gpu-status");
+  }
+  await fetch("/result",{method:"POST",body:JSON.stringify(report)});
+});
+</script>

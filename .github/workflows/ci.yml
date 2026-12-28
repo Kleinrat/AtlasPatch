@@ -23,12 +23,23 @@ jobs:
           bash "$RUNNER_TEMP/install-moonbit.sh"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
           python3 -m pip install -r requirements.txt
-      - name: Check compiler version and MoonBit sources
+      - name: Require moonc 1.0.0-rc3 or newer and check sources with warnings denied
         run: sh scripts/verify.sh check
+      - name: Verify formatting of the public kernel and bridge
+        run: moon fmt --check src/atlas src/bridge
       - name: Build MoonBit JavaScript bridge and native core
         run: sh scripts/verify.sh build
       - name: Test core, distributed engine, PNGs and offline Studio
         run: sh scripts/verify.sh test
+      - name: Exercise both WebAssembly backends
+        run: |
+          moon test --target wasm --deny-warn
+          moon test --target wasm-gc --deny-warn
+      - name: Check MoonBit glyph rendering and pygame-ce sprite updates
+        run: |
+          python3 examples/interop/run.py "$RUNNER_TEMP/glyphs"
+          python3 -m pip install pygame-ce==2.5.6
+          python3 examples/pygame_ce/run.py
       - name: Rebuild the Git board and reject blank card labels
         run: |
           npm ci --ignore-scripts --prefix examples/git-board
@@ -36,15 +47,21 @@ jobs:
           python3 examples/git-board/board.py --test-labels "$RUNNER_TEMP/git-board/reader/2/board.png"
       - name: Check dense layouts and Kenney PNG replay with the distributed engine
         run: node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json > "$RUNNER_TEMP/atlas-benchmark.json"
+      - name: Compare physical-page reclamation and replay all PNGs
+        run: |
+          node benchmarks/reclaim.mjs --check
+          python3 examples/reclaim_icons.py "$RUNNER_TEMP/icons"
+          node benchmarks/churn.mjs "$RUNNER_TEMP/icons" > "$RUNNER_TEMP/churn.json"
       - name: Deliver the bundled sample with the Python CLI
         run: python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after
-      # Keep both offline pages on the same distributed engine. Rebuilding
+      # Keep all offline pages on the same distributed engine. Rebuilding
       # with a newer compiler below must not change only the game on Pages.
-      - name: Stage the two verified offline pages
+      - name: Stage the three verified offline pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           mkdir -p "$RUNNER_TEMP/atlas-pages"
           cp studio/AtlasPatch-Arcade.html "$RUNNER_TEMP/atlas-pages/arcade.html"
+          cp out/AtlasPatch-Migration.html "$RUNNER_TEMP/atlas-pages/migration.html"
           cp studio/AtlasPatch-Studio.html "$RUNNER_TEMP/atlas-pages/index.html"
       - name: Rebuild compiler output and verify its public interface
         run: |
@@ -52,10 +69,13 @@ jobs:
           node tests/check_layout.mjs
           node tests/check_mixed.mjs
           node tests/check_report.mjs
+          node tests/check_reclaim.mjs
+          node tests/check_migration.mjs
           python3 tests/test_delta.py
           python3 tests/test_planner.py
+          python3 tests/test_reclaim.py
           python3 studio/build.py --arcade
-          node --test studio/tests/arcade.test.mjs
+          node --test studio/tests/arcade.test.mjs studio/tests/reclaim.test.mjs studio/tests/refresh_grid.test.mjs
       - name: Upload Studio
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
@@ -88,7 +108,7 @@ jobs:
           sha256sum -c SHA256SUMS
       - name: Confirm the documented minimum interpreter
         run: python3 -c "import sys, PIL; assert sys.version_info[:2] == (3, 9); print(sys.version, 'Pillow', PIL.__version__)"
-      - name: Check compiler version and MoonBit sources
+      - name: Require moonc 1.0.0-rc3 or newer and check sources with warnings denied
         run: sh scripts/verify.sh check
       - name: Build MoonBit JavaScript bridge and native core
         run: sh scripts/verify.sh build
@@ -119,6 +139,11 @@ jobs:
         run: python tests/test_delta.py
       - name: Check planner limits and pixel reuse
         run: python tests/test_planner.py
+      - name: Reclaim pages and verify the offline migration example
+        run: |
+          python tests/test_reclaim.py
+          python examples/webgl/build_migration.py
+          node --test studio/tests/migration.test.mjs studio/tests/reclaim.test.mjs studio/tests/refresh_grid.test.mjs
       - name: Build offline Arcade
         run: python studio/build.py --arcade
       - name: Test offline Arcade

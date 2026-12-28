@@ -22,6 +22,13 @@ def read_engine(path):
             return archive.read(names[0])
     return path.read_bytes()
 
+def checked_engine(parser, path):
+    try:
+        return read_engine(path)
+    except (OSError, ValueError, zipfile.BadZipFile) as error:
+        parser.error(f"Cannot read AtlasPatch engine from {path}: {error}")
+
+
 def escape_js(script):
     return re.sub(r"</script", lambda m: r"<\/script", script, flags=re.IGNORECASE)
 
@@ -34,12 +41,13 @@ def main():
     args = parser.parse_args()
     if args.output is None:
         args.output = ROOT / ("AtlasPatch-Arcade.html" if args.arcade else "AtlasPatch-Studio.html")
-    engine = base64.b64encode(read_engine(args.atlaspatch)).decode("ascii")
+    engine = base64.b64encode(checked_engine(parser, args.atlaspatch)).decode("ascii")
     bundles = "\n".join("<script>\n" + escape_js((ROOT/"vendor"/f).read_text(encoding="utf-8")) + "\n</script>"
                         for f in ["pngjs.cjs", "jszip.cjs"])
     folder = ROOT.parent/"examples/webgl" if args.arcade else ROOT/"web"
     sources = ([folder/f for f in ["textures.mjs", "flight.mjs", "renderer.mjs", "app.mjs"]]
-               if args.arcade else [ROOT/"src/samples.mjs", folder/"studio.mjs"])
+               if args.arcade else [ROOT/"src/samples.mjs", ROOT/"src/reclaim.mjs",
+                                    ROOT.parent/"examples/webgl/migration.mjs", folder/"studio.mjs"])
     source = "\n".join(p.read_text(encoding="utf-8") for p in [ROOT/"src/atlas.mjs", *sources])
     version = re.search(r'^version\s*=\s*"(\d+\.\d+\.\d+)"$', (ROOT.parent/"moon.mod").read_text(encoding="utf-8"), re.MULTILINE)
     if version is None:

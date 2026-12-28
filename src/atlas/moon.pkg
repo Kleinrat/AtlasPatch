@@ -1,5 +1,6 @@
 import {
   "moonbitlang/core/json",
   "moonbitlang/core/cmp",
+  "moonbitlang/core/priority_queue",
   "moonbitlang/core/sorted_map",
 }

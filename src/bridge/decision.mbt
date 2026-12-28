@@ -1,4 +1,17 @@
 ///|
+/// Check the original token without allocating a scalar iterator per
+/// coordinate. Only ASCII digits are allowed, including in wide strings.
+fn decimal_token(s : String) -> Bool {
+  for i in 0..<s.length() {
+    let u = s.at(i)
+    if u < 48 || u > 57 {
+      return false
+    }
+  }
+  !s.is_empty()
+}
+
+///|
 /// Normalize numeric JSON input before the standard Int64 string decoder.
 /// Checking digit tokens preserves exact costs at the JS number boundary.
 fn decision_integer(
@@ -18,7 +31,7 @@ fn decision_integer(
     String(s) if wide => s
     _ => fail("invalid integer " + key)
   }
-  if digits.is_empty() || !digits.iter().all(c => c >= '0' && c <= '9') {
+  if !decimal_token(digits) {
     fail("expected nonnegative integer " + key)
   }
   if wide {

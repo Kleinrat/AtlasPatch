@@ -20,6 +20,7 @@ else:
                           read_page, render_layout)
     from delta import create_patch, apply_patch, deliver
     from planner import plan_update
+    from reclaim import reclaim, replay_pages
 
 
 def bake(assets, dest, page=None, previous=None, move_budget=0, *, report=False):
@@ -132,6 +133,21 @@ def main():
     plan.add_argument("--include-layouts", action="store_true",
                       help="include each measured layout in the JSON report")
     plan.add_argument("--output", type=Path, metavar="NEW_DIR", help="write the selected atlas in a new directory")
+    cut = commands.add_parser("reclaim", help="filter an atlas and write a pixel-free page recipe")
+    cut.add_argument("old", type=Path)
+    cut.add_argument("keep", type=Path, help="JSON array of retained sprite IDs")
+    cut.add_argument("output", type=Path, help="new folder for reclaim.json and target/ unless unchanged")
+    cut.add_argument("--move-budget", type=int, default=0, metavar="N")
+    cut.add_argument("--max-moved-area", type=int, metavar="PIXELS")
+    cut.add_argument("--max-trials", type=int, default=128, metavar="N", help="maximum mixed page cuts (0 to 1024)")
+    cut.add_argument("--max-retries", type=int, default=8192, metavar="N", help="extra corner orderings (0 to 65536)")
+    cut.add_argument("--pin", action="append", default=[], metavar="ID", help="pin a physical location (repeatable)")
+    replay = commands.add_parser("replay-pages", help="verify and apply a page recipe to the original atlas")
+    replay.add_argument("old", type=Path)
+    replay.add_argument("recipe", type=Path, help="reclaim.json from the sender")
+    replay.add_argument("output", type=Path, help="new atlas folder unless already at the target")
+    for cmd in (cut, replay):
+        cmd.add_argument("--max-staging-bytes", type=int, metavar="B", help="reject plans over this RGBA8 shadow-page cap")
     diff = commands.add_parser("diff", help="compare actual PNG pixels and coordinates")
     diff.add_argument("old", type=Path)
     diff.add_argument("new", type=Path)
@@ -170,6 +186,14 @@ def main():
         result = plan_update(args.old, args.assets, args.strategy, args.max_budget, args.budgets, caps, args.output,
                              explore=args.explore, include_layouts=args.include_layouts)
         print(json.dumps(result, ensure_ascii=ascii_json, indent=2))
+    elif args.command == "reclaim":
+        result = reclaim(args.old, args.keep, args.output, move_budget=args.move_budget,
+                         max_moved_area=args.max_moved_area, max_staging_bytes=args.max_staging_bytes,
+                         pinned=args.pin, max_trials=args.max_trials, max_retries=args.max_retries)
+        print(json.dumps(result, ensure_ascii=ascii_json))
+    elif args.command == "replay-pages":
+        result = replay_pages(args.old, args.recipe, args.output, max_staging_bytes=args.max_staging_bytes)
+        print(json.dumps(result, ensure_ascii=ascii_json))
     elif args.command == "patch":
         tile = int(args.tile) if args.tile.isdigit() else args.tile
         print(json.dumps(create_patch(args.old, args.new, args.output, tile), ensure_ascii=ascii_json))

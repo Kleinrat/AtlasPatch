@@ -1,0 +1,183 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebGL migration integration test</title>
+<img hidden src="/hold" alt="">
+<iframe width="1250" height="990" title="AtlasPatch" id="app" src="/migration.html"></iframe>
+<script>
+const app=document.getElementById("app");
+app.addEventListener("load",async()=>{
+  const win=app.contentWindow,doc=win.document;
+  const $=id=>doc.getElementById(id),text=id=>$(id).textContent;
+  const bytes=id=>Number(text(id).replace(/[^0-9]/g,""));
+  const assert=(ok,field)=>{if(!ok)throw new Error(field);};
+  const tick=()=>new Promise(r=>win.requestAnimationFrame(r));
+  const until=async(check,field)=>{
+    const start=performance.now();
+    while(!check()){
+      assert(performance.now()-start<12000,"timeout "+field);
+      await tick();
+    }
+  };
+  const report={runs:[]};
+  try{
+    await until(()=>!$("apply").disabled,"initialization");
+    const field=$("field"),gl=field.getContext("webgl2");
+    const debug=gl.getExtension("WEBGL_debug_renderer_info");
+    report.webgl=gl.getParameter(gl.VERSION);
+    report.renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):"unavailable";
+    report.comparison=text("comparison");
+    assert(text("comparison").includes("固定页 4 页 · 自由页 2 页")&&
+      text("explain").includes("实际搬动 2 件"),"solver");
+    assert(!doc.documentElement.scrollWidth||doc.documentElement.scrollWidth<=win.innerWidth,"desktop overflow");
+    app.width="380";
+    await tick();await tick();
+    assert(doc.documentElement.scrollWidth<=win.innerWidth,"mobile overflow");
+    app.width="1250";await tick();
+    let lost=0,restored=0,trace,corrupt=false;
+    field.addEventListener("webglcontextlost",()=>lost++);
+    field.addEventListener("webglcontextrestored",()=>restored++);
+    const read=gl.readPixels.bind(gl);
+    // Capture the actual draw buffer immediately after rendering, before compositing.
+    const bind=gl.bindVertexArray.bind(gl);
+    let capture;
+    gl.bindVertexArray=vao=>{
+      bind(vao);
+      if(vao===null&&capture){
+        read(0,0,field.width,field.height,gl.RGBA,gl.UNSIGNED_BYTE,capture);
+        capture=null;
+      }
+    };
+    async function pixels(){
+      const rgba=capture=new Uint8Array(field.width*field.height*4);
+      await until(()=>!capture,"capture");
+      const err=gl.getError();
+      assert(err===gl.NO_ERROR&&rgba.some(x=>x!==0),"empty draw buffer, GL "+err);
+      return rgba;
+    }
+    const equal=(a,b)=>a.every((v,i)=>v===b[i]);
+    let frameCalls=0,frameBytes=0;
+    function reset(name){
+      frameCalls=frameBytes=0;
+      trace={name,copy:0,upload:0,read:0,frames:0,maxBytes:0,maxCalls:0,calls:0,bytes:0};
+    }
+    // Count real calls, independent of the UI and of the planner. The renderer
+    // clears its default framebuffer after every transaction step.
+    for(const [kind,key,i] of [["copy","copyTexSubImage2D",6],["upload","texSubImage2D",4],["read","readPixels",2]]){
+      const original=gl[key].bind(gl);
+      gl[key]=(...args)=>{
+        original(...args);
+        if(corrupt&&kind==="read"){args[6][0]^=1;corrupt=false;}
+        const n=args[i]*args[i+1]*4;
+        trace[kind]+=n;trace.calls++;trace.bytes+=n;frameCalls++;frameBytes+=n;
+      };
+    }
+    const clear=gl.clear.bind(gl);
+    gl.clear=(mask)=>{
+      if(frameCalls){
+        trace.frames++;
+        trace.maxBytes=Math.max(trace.maxBytes,frameBytes);
+        trace.maxCalls=Math.max(trace.maxCalls,frameCalls);
+        frameBytes=frameCalls=0;
+      }
+      clear(mask);
+    };
+    $("next").click();
+    const initial=await pixels(),shift=text("shift"),generation=text("revision");
+    report.before={shift,generation,pages:text("current")};
+    function start(name,target="compact"){
+      reset(name);$("target").value=target;$("apply").click();
+    }
+    async function update(name,target,copy,upload,readBytes){
+      start(name,target);
+      await until(()=>!$("apply").disabled,name);
+      const limit=Number($("pace").value);
+      assert(trace.maxBytes<=limit&&trace.maxCalls<=(limit===1024?4:1),"frame budget");
+      assert(!doc.querySelector("#status.error")&&text("verified").includes("逐字节一致"),name+" verify");
+      for(const [key,value] of Object.entries({copy,upload,read:readBytes}))
+        assert(trace[key]===value&&bytes(key)===value,name+" "+key+" "+trace[key]);
+      assert(text("shift")===shift,name+" position");
+      assert(trace.frames===parseInt(text("frames")),name+" frame count");
+      report.runs.push({...trace,pages:text("current"),generation:text("revision")});
+    }
+    start("cancel");
+    await until(()=>trace.copy>0,"partial copy");
+    assert(equal(initial,await pixels())&&text("revision")===generation,"premature switch");
+    $("cancel").click();
+    assert(text("status").includes("取消")&&equal(initial,await pixels()),"cancel");
+    report.cancel={copy:trace.copy,unchanged:true};
+    corrupt=true;
+    $("pace").value="1024";
+    start("readback-fault");
+    await until(()=>!$("apply").disabled,"fault");
+    assert(text("status").includes("读回不符")&&text("revision")===generation&&equal(initial,await pixels()),"rollback");
+    report.rejected=text("status");
+    $("pace").value="128";
+    await update("compact","compact",8192,0,8192);
+    assert(equal(initial,await pixels()),"physical remap changed the visible image");
+    assert(doc.querySelectorAll(".page.retired").length===2,"retired count");
+    await update("repeat","compact",0,0,8192);
+    start("loss","accent");
+    await until(()=>trace.copy+trace.upload>0,"partial write");
+    assert(!$("lose").disabled,"WEBGL_lose_context unavailable");
+    $("lose").click();
+    await until(()=>lost===1,"loss");
+    reset("rebuild");
+    await until(()=>restored===1&&!$("apply").disabled,"rebuild");
+    assert(bytes("rebuild")===8192&&trace.upload===8192&&trace.read===8192&&trace.copy===0,"recovery bytes");
+    assert(text("shift")===shift&&equal(initial,await pixels()),"recovery progress");
+    report.recovery={lost,restored,upload:trace.upload,shift:text("shift")};
+    // A host may use pixel buffer objects and non-default pixel stores for
+    // unrelated render passes. Preserve those while copying AND uploading.
+    const state=[[gl.PACK_ALIGNMENT,8],[gl.PACK_ROW_LENGTH,97],[gl.PACK_SKIP_ROWS,6],[gl.PACK_SKIP_PIXELS,5],
+      [gl.UNPACK_ALIGNMENT,8],[gl.UNPACK_ROW_LENGTH,71],[gl.UNPACK_SKIP_ROWS,3],[gl.UNPACK_SKIP_PIXELS,4],
+      [gl.UNPACK_FLIP_Y_WEBGL,true],[gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true]];
+    const pack=gl.createBuffer(),unpack=gl.createBuffer(),fb=gl.createFramebuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER,pack);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,unpack);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,fb);
+    for(const [p,value] of state)gl.pixelStorei(p,value);
+    await update("retry","accent",3840,256,8192);
+    assert(gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING)===pack&&
+      gl.getParameter(gl.PIXEL_UNPACK_BUFFER_BINDING)===unpack&&
+      gl.getParameter(gl.READ_FRAMEBUFFER_BINDING)===fb,"retained bindings");
+    for(const [p,value] of state){
+      assert(gl.getParameter(p)===value,"retained pixel store "+p);
+      gl.pixelStorei(p,p===gl.PACK_ALIGNMENT||p===gl.UNPACK_ALIGNMENT?4:0);
+    }
+    gl.deleteBuffer(pack);gl.deleteBuffer(unpack);gl.deleteFramebuffer(fb);
+    report.restoredBindings=true;
+    assert(!equal(initial,await pixels()),"recolour");
+    $("pace").value="1024";$("allow").checked=false;
+    await update("restock","full",0,16384,16384);
+    await update("cpu","compact",0,8192,8192);
+    assert(equal(initial,await pixels()),"CPU fallback differs");
+    $("allow").checked=true;
+    reset("burst");
+    $("burst").click();
+    await until(()=>!$("apply").disabled,"burst");
+    assert(text("queue")==="3 次请求 · 替换 1 次 · 提交 2 次","burst count");
+    assert(trace.copy===3840&&trace.upload===256&&trace.read===16384,"burst transfers");
+    assert(trace.maxBytes<=1024&&trace.maxCalls<=4,"burst budget");
+    assert(!equal(initial,await pixels())&&text("shift")===shift,"burst artwork");
+    report.burst={...trace,outcome:text("queue")};
+    reset("interrupt-burst");
+    $("burst").click();
+    await until(()=>trace.copy+trace.upload>0,"burst in progress");
+    $("lose").click();
+    await until(()=>lost===2,"second loss");
+    reset("queue-recovery");
+    await until(()=>restored===2&&!$("apply").disabled,"queued target replay");
+    assert(trace.upload===8192&&trace.copy===0&&trace.read===16384,"rebuild and replay");
+    assert(text("queue")==="3 次请求 · 替换 1 次 · 提交 1 次","only newest target resumed");
+    assert(!equal(initial,await pixels())&&text("shift")===shift,"recovered artwork");
+    report.queuedRecovery={lost,restored,upload:trace.upload,read:trace.read,outcome:text("queue")};
+    $("pause").click();
+    await until(()=>text("shift")!==shift,"resume");
+    report.after={shift:text("shift"),generation:text("revision"),pages:text("current")};
+    report.ok=true;
+  }catch(error){
+    report.error=String(error);report.status=text("status");report.verified=text("verified");
+  }
+  await fetch("/result",{method:"POST",body:JSON.stringify(report)});
+});
+</script>

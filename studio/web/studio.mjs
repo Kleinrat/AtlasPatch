@@ -1,10 +1,10 @@
 const $ = id => document.getElementById(id);
-let kit;
+let kit,core,reclaim;
 const fmt = n => n.toLocaleString("zh-CN");
 const size = n => n<1024 ? n+" B" : (n/1024).toFixed(2)+" KiB";
 let current, replay, report, revision=0, selectedScene="edit", engineFn;
 let focusedItem=null,focusedButton=null;
-const controls=["verify","savePatch","saveBase","saveTarget","saveReplay","saveBest"];
+const controls=["verify","savePatch","saveBase","saveTarget","saveReplay","saveBest","saveRecipe","checkGPU"];
 const importControls=["baseDir","targetDir","rawOld","rawNew","reuseBase"];
 function message(text, error=false){
   $("message").textContent=text;$("message").classList.toggle("error",error);
@@ -118,6 +118,7 @@ function renderItems(){
 function render(){
   const {base,target,delta,fullBytes,tag,note,scene}=current;
   $("sourceTag").textContent=tag;$("sceneNote").textContent=note;
+  renderReclaim();
   $("reuseBaseOption").hidden=!(current.baseName && delta);
   const budgets=scenarios.find(s=>s.key===scene)?.budgets;
   $("gridControls").hidden=!budgets;
@@ -160,7 +161,7 @@ function render(){
     const saving=100*(1-delta.bytes.length/fullBytes.length);
     $("nRatio").textContent=(saving>=0?"省 ":"增 ")+Math.abs(saving).toFixed(1)+"%";
     const route=kit.delivery(delta,fullBytes);
-    $("route").textContent=({patch:"发送补丁",full:"发送完整新版",skip:"版本一致，跳过传输"})[route.mode]+" · "+fmt(route.bytes)+" B";
+    $("route").textContent=(current.receipt?"PNG 方案 · ":"")+({patch:"发送补丁",full:"发送完整新版",skip:"版本一致，跳过传输"})[route.mode]+" · "+fmt(route.bytes)+" B";
     $("nPatch").title=delta.bytes.length+" B";$("nFull").title=fullBytes.length+" B";
     $("replayDetail").textContent="旧版 "+base.layout.pages+" 页 → 新版 "+target.layout.pages+" 页 · 写入 "+fmt(delta.copiedPixels)+" 像素";
   }else{
@@ -184,6 +185,8 @@ function enable(){
   $("patchFile").disabled=!current?.base;
   for(const id of controls)$(id).disabled=!paired;
   $("saveBase").disabled=!current?.base;
+  $("saveRecipe").disabled=!current?.receipt;
+  $("checkGPU").disabled=!current?.receipt||!core?.migration_json;
   $("saveReplay").disabled=!replay;
   $("saveBest").disabled=!paired||kit.delivery(current.delta,current.fullBytes).mode==="skip";
   $("benchmark").disabled=!paired;
@@ -192,13 +195,87 @@ function enable(){
 function lockActions(){
   for(const id of [...controls,...importControls,"policy","replacement","patchFile","benchmark","saveReport"])$(id).disabled=true;
 }
+async function receiptState(result,source){
+  const {base,target,bytes}=result;
+  const repeat=await reclaim.apply(target,bytes);
+  if(repeat.changed||repeat.writeBytes)throw new Error("回收重复应用产生了写入");
+  const note=source.scene?"筛掉部分图标，保留原像素。试试只用旧版和一份 JSON 还原新版。":
+    result.changed?"已用旧版和回收文件还原新版。继续载入回收文件时将以此新版为起点。":"当前图集已匹配回收目标，无需再次写入。";
+  return {...source,base,target,receipt:{...result,repeatBytes:repeat.writeBytes},tag:"图页回收",note};
+}
+function renderReclaim(){
+  const {receipt,delta}=current;
+  $("reclaimPanel").hidden=!receipt;
+  $("gpuResult").textContent="";
+  $("saveTarget").textContent=receipt?"下载新版 ZIP（含页表）":"下载新版 ZIP";
+  $("saveReplay").textContent=receipt?"下载 PNG 回放结果":"下载回放结果";
+  if(!receipt)return;
+  const {base,target,bytes,moves,logicalChanges,repeatBytes}=receipt;
+  const before=base.layout,after=target.layout;
+  $("reclaimCost").textContent="回收 JSON "+fmt(bytes.length)+" B · PNG 补丁 "+fmt(delta.bytes.length)+" B";
+  $("reclaimSummary").textContent=before.placements.length+" → "+after.placements.length+" 件 · "+
+    before.pages+" → "+after.pages+" 页 · 物理搬动 "+moves+" 件 · 逻辑坐标变化 "+logicalChanges+" 件 · 页表 ["+
+    target.page_ids.join(", ")+"]";
+  $("reclaimDetails").textContent="布局、页表和 RGBA 校验通过，重复写入 "+repeatBytes+" B。下载旧版和新版 ZIP 可保留页表。下方 PNG 方案只比较布局和像素，不传页表。";
+}
+$("saveRecipe").onclick=()=>save(current.receipt.bytes,"reclaim.json","application/json");
+
+// Optional, isolated GPU audit. Never publish an old result into a new scene.
+let gpuCanvas,activeBank;
+function cancelGPU(){
+  if(!activeBank)return;
+  activeBank.dispose();activeBank=null;
+  $("checkGPU").textContent="WebGL 2 复验";
+  $("gpuResult").textContent="已取消 WebGL 2 复验。";
+}
+$("checkGPU").onclick=async()=>{
+  if(activeBank)return cancelGPU();
+  const {base,target}=current.receipt,ticket=revision;
+  let bank;
+  try{
+    gpuCanvas??=document.createElement("canvas");
+    const gl=gpuCanvas.getContext("webgl2");
+    if(!gl?.isContextLost||gl.isContextLost()){
+      gpuCanvas=null;
+      throw new Error("WebGL 2 不可用");
+    }
+    bank=activeBank=migrationBank(gl,core);
+    $("checkGPU").textContent="取消复验";
+    $("gpuResult").textContent="正在核对旧版、更新和重复应用的纹理…";
+    async function run(atlas){
+      const job=await bank.begin(atlas,{ifGeneration:bank.current?.generation??0});
+      for(;;){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        if(ticket!==revision||activeBank!==bank)throw new Error("复验已取消");
+        const step=job.advance();
+        if(step.done)return step.total;
+      }
+    }
+    const initial=await run(base),first=await run(target),again=await run(target);
+    if(activeBank!==bank||ticket!==revision)return;
+    if(again.copy||again.upload)throw new Error("重复应用发生纹理写入");
+    const summary=t=>"复制 "+fmt(t.copy)+" B，上传 "+fmt(t.upload)+" B，读回 "+fmt(t.read)+" B";
+    $("gpuResult").textContent="WebGL 2 逐字节读回通过。初始化"+summary(initial)+"。更新"+summary(first)+"。重复"+summary(again)+"。";
+  }catch(e){
+    if(ticket===revision&&(!bank||activeBank===bank))$("gpuResult").textContent=e.message+"。CPU 回收结果仍可使用。";
+  }finally{
+    if(bank&&activeBank===bank){
+      bank.dispose();activeBank=null;$("checkGPU").textContent="WebGL 2 复验";
+    }
+  }
+};
 async function update(prepare,success){
   const ticket=++revision,policy=$("policy").value;
+  cancelGPU();
   lockActions();
   message("正在读取图集…");
   try{
     const state=await prepare();
     if(ticket!==revision)return;
+    if(state.notice){
+      $("sceneNote").textContent=state.notice;message(state.notice);
+      return;
+    }
     const paired=!!(state.base && state.target);
     if(paired)message("正在计算补丁…");
     const delta=paired?await kit.makePatch(state.base,state.target,policy):null;
@@ -211,11 +288,12 @@ async function update(prepare,success){
     current={...state,delta,fullBytes,policy};selectedScene=state.scene;replay=state.replayed||null;
     report=null;$("benchWrap").hidden=true;
     $("benchHint").textContent=paired?"在当前两版图集上逐项生成补丁，并记录实际包体大小及写入面积。":"载入两版图集后可比较策略。";
-    render();message(success||(paired?"补丁已生成，可回放校验。":state.note));
+    render();message(success||(state.receipt?"回收已校验。下方可独立回放 PNG 补丁。":paired?"补丁已生成，可回放校验。":state.note));
   }catch(e){if(ticket===revision){if(current)$("policy").value=current.policy;message(e.message,true);}}
   finally{if(ticket===revision)enable();}
 }
 function choose(key,sampleBudget){
+  if(key==="reclaim")return update(async()=>receiptState(await reclaim.demo(),{scene:key}));
   const scenario=scenarios.find(s=>s.key===key);
   sampleBudget??=scenario.defaultBudget;
   return update(()=>{
@@ -268,9 +346,16 @@ onFiles("replacement",files=>update(async()=>{
 }));
 onFiles("patchFile",files=>update(async()=>{
   if(!current?.base)throw new Error("请先载入补丁对应的旧版");
-  const base=current.base,bytes=new Uint8Array(await files[0].arrayBuffer()),target=await kit.applyPatch(base,bytes);
-  return {base,baseName:current.baseName,target,replayed:target,tag:"外部补丁",note:files[0].name+" 已通过基线与目标校验。工作台现按所选策略重新生成差异。"};
-},"外部补丁已成功回放，可下载结果。"));
+  const state=current,base=state.base,bytes=new Uint8Array(await files[0].arrayBuffer());
+  if(/\.json$/i.test(files[0].name)){
+    if(!reclaim)throw new Error("此构建缺少 MoonBit 图页回收引擎");
+    const result=await reclaim.apply(state.receipt?state.target:base,bytes);
+    if(state.receipt&&!result.changed)return {notice:"已核对当前回收结果。重复写入 "+result.writeBytes+" B，保留原对照。"};
+    return receiptState(result,{baseName:state.receipt?"上次回收结果":state.baseName});
+  }
+  const target=await kit.applyPatch(base,bytes);
+  return {base,baseName:state.baseName,target,replayed:target,tag:"外部补丁",note:files[0].name+" 已通过基线与目标校验。工作台现按所选策略重新生成差异。"};
+},/\.json$/i.test(files[0].name)?null:"外部补丁已成功回放，可下载结果。"));
 $("verify").onclick=async()=>{
   if(!current)return;const state=current,ticket=revision;$("verify").disabled=true;
   try{
@@ -286,9 +371,14 @@ $("saveBest").onclick=()=>{
   if(mode==="patch")save(current.delta.bytes,"update.atpatch","application/zip");
   if(mode==="full")save(current.fullBytes,"target-atlas.zip","application/zip");
 };
-$("saveTarget").onclick=()=>save(current.fullBytes,"target-atlas.zip","application/zip");
-for(const [id,source,name] of [["saveBase",()=>current.base,"base-atlas.zip"],["saveReplay",()=>replay,"replayed-atlas.zip"]]){
-  $(id).onclick=async()=>{try{save(await kit.writeAtlas(source()),name,"application/zip");}catch(e){message(e.message,true);}};
+for(const [id,source,name] of [["saveBase",()=>current.base,"base-atlas.zip"],["saveTarget",()=>current.target,"target-atlas.zip"],["saveReplay",()=>replay,"replayed-atlas.zip"]]){
+  $(id).onclick=async()=>{
+    const ticket=revision,atlas=source();
+    try{
+      const bytes=id==="saveTarget"&&!current.receipt?current.fullBytes:await kit.writeAtlas(atlas,atlas.page_ids);
+      if(ticket===revision)save(bytes,name,"application/zip");
+    }catch(e){if(ticket===revision)message(e.message,true);}
+  };
 }
 async function rawAssets(files){
   const map=new Map();
@@ -318,15 +408,17 @@ for(const [id,incr] of [["rawOld",false],["rawNew",true]]){
 lockActions();
 message("正在载入工作台…");
 if(typeof EMBEDDED_ENGINE==="string"&&EMBEDDED_ENGINE){
-  try{const core=await import("data:text/javascript;base64,"+EMBEDDED_ENGINE);
+  try{core=await import("data:text/javascript;base64,"+EMBEDDED_ENGINE);
     engineFn=core.layout_report_json??core.layout_json;
     kit=createKit(window.png,window.JSZip,core.validate_json,core.regions_json);
     if(typeof engineFn!=="function")throw new Error("缺少导出 layout_json");
+    if(core.replay_pages_json&&core.page_delta_json&&core.reclaim_json)reclaim=createReclaim(kit,core);
     $("packer").hidden=false;$("engineHint").textContent="此构建已嵌入 MoonBit 引擎。选择原始 PNG 素材目录可直接打包并比较。";
   }catch(e){$("engineHint").textContent="引擎载入失败："+e.message;}
 }else{$("engineHint").textContent="要在此页面直接打包原始 PNG 目录，可用源码包中的 build.py 接入已有的 cli/engine.mjs。";}
 kit ??= createKit(window.png,window.JSZip);
 const availableScenes=scenarios.filter(s=>!s.budgets || typeof engineFn==="function");
+if(reclaim)availableScenes.splice(1,0,{key:"reclaim",name:"回收图页 · 只发 JSON"});
 for(const s of availableScenes){
   const btn=document.createElement("button");btn.type="button";btn.textContent=s.name;
   btn.dataset.key=s.key;btn.onclick=()=>choose(s.key);$("scenarios").append(btn);

@@ -279,6 +279,38 @@ test("live flight preserves manual controls and score across a swap, then submit
   assert(game.state.auto&&game.state.score>frozen.score);
 });
 
+test("device loss freezes progress before the browser sends its event",async()=>{
+  const f=openFlight();
+  const {gl,get,game,field,key,tick,lose,restore,save}=f;
+  await f.loaded;
+  for(let i=0;i<320;i++)tick();
+  get("pause").onclick();
+  await get("apply").onclick();
+  const before={...game.state},sprites=f.sprites(),isLost=gl.isContextLost;
+  assert(before.score>0&&before.paused);
+  for(const input of [
+    ()=>get("reset").onclick(),()=>get("pilot").onclick(),()=>get("pause").onclick(),
+    ()=>field.onpointerdown({pointerId:1,clientY:88}),
+    ()=>field.onpointermove({pointerId:1,clientY:96}),()=>key("keydown","ArrowDown"),
+    ()=>get("apply").onclick(),()=>get("compare").onclick()
+  ]){
+    gl.isContextLost=()=>true;
+    input();
+    assert.equal(get("reset").disabled,true);
+    assert.deepEqual(game.state,before);
+    assert.equal((await save()).history.length,1);
+    gl.isContextLost=isLost;
+    lose();tick(12000);await restore();
+    assert.deepEqual(game.state,before);
+    assert.deepEqual(f.sprites(),sprites);
+    const snapshot=await save();
+    assert.deepEqual(snapshot.recovery.before,before);
+    assert.deepEqual(snapshot.recovery.after,before);
+    assert.equal(snapshot.recovery.interrupted,null);
+    assert.equal(snapshot.history.length,1);
+  }
+});
+
 test("loss during engine import starts exactly one clock, whichever finishes first",async()=>{
   for(const early of [true,false]){
     const {loaded,lose,restore,frames,get,tick,game}=openFlight();
@@ -488,6 +520,16 @@ test("one download retains separate recovery, comparison and skip records across
   assert.equal(later.recovery.count,4);
   assert.deepEqual(later.history,data.history);
   assert.equal(checkFlight(later),frozen.score);
+  for(const change of [
+    ()=>({score:frozen.score}),s=>({...s,y:403}),s=>({...s,goal:null}),
+    s=>({...s,time:-1}),s=>({...s,paused:1}),s=>({...s,auto:"false"}),s=>({...s,streak:0.5})
+  ]){
+    const state=change(frozen);
+    const recovery={...later.recovery,before:state,after:{...state}};
+    assert.throws(()=>checkFlight({...later,recovery}),/顶层恢复/);
+  }
+  const resumed={...frozen,paused:false,auto:true,time:frozen.time+1};
+  assert.equal(checkFlight({...later,recovery:{...later.recovery,before:resumed,after:{...resumed}}}),frozen.score);
   later.recovery.upload.bytes=0;
   assert.throws(()=>checkFlight(later),/顶层恢复/);
   for(let i=0;i<6;i++)await get("apply").onclick();

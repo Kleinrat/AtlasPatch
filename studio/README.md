@@ -2,6 +2,23 @@
 
 AtlasPatch 的离线图集补丁工作台。旧版和新版可以来自游戏背包、界面工具栏或位图字体。工具读入两版已打包的图集，导出可以回放的局部 PNG 补丁，并按实际字节数判断发送补丁还是完整新版。
 
+## 从三张旧图还原两张新图
+
+使用 0.8.1 完整源码时，在根目录运行 `python3 studio/build.py`。已解压完整发行包时可跳过构建。打开 `studio/AtlasPatch-Studio.html`，点击 **回收图页 · 只发 JSON**，也可以在文件地址末尾加 `?scene=reclaim`。浏览器现场生成与 [Python 示例](../examples/reclaim_icons.py) 相同的 90 张图标。筛选后，三页各剩 3、36 和 16 件。引擎把第一张上的 3 件搬到第三张，保留后两张并重排页号。新页表 `[2, 1]` 表示新逻辑页 0 对应旧物理页 2。共有 19 件需要更新逻辑坐标。
+
+- **回收 JSON** 只传删除段、搬位、页表和校验信息。示例生成的文件为 285 B，接收方必须持有完整旧图。工作台从旧图还原 55 件，核对布局、物理页表与每页 RGBA，再对结果重复应用，检查是否写入 0 B。透明像素的 RGB 也参与校验。
+- **WebGL 2 复验** 会在独立纹理中依次载入旧版、更新、重复更新，逐字节核对读回结果。示例的更新在设备内复制 19,456 B，上传 0 B，读回 73,728 B。重复应用的复制和上传均为 0 B，仍读回两页。点击“取消复验”或切换场景会停止本次检查。无 WebGL 2 时仍能使用 CPU 回放和下载。
+- **下方的 PNG 方案** 以相同逻辑布局和像素生成传统补丁与完整 ZIP，按各自的实际字节数比较。它们不传物理页表，绿色矩形和“写入像素”也只描述 PNG 补丁。新增、换图和改尺寸请用此方案。
+
+要从头复验，分别点击 **下载旧版 ZIP**、**下载 reclaim.json** 和 **下载新版 ZIP（含页表）**。解压旧版，点击“导入旧版目录”，再在“补丁与回放”中点击“载入补丁或回收 JSON”选择下载的 JSON。也可直接使用 [CLI 生成的旧版目录和回收文件](../docs/reclaim.md)。继续载入 JSON 时会以上次已校验的新版为起点。若要重新对照另一条方案，请重新导入旧版。错误的基线、页表、指令或目标摘要不会替换当前结果。摘要只能校验内容，输入仍应来自可信来源。
+
+从项目根目录可用以下命令核对工作台下载的三个文件。假设两个 ZIP 已分别解压到 `old` 和 `target`，`received` 和 `unused` 尚不存在。第一次生成两页，第二次报告 `changed=false`，不会创建 `unused`。
+
+```sh
+python3 cli/atlaspatch.py replay-pages old reclaim.json received
+python3 cli/atlaspatch.py replay-pages target reclaim.json unused
+```
+
 ## 一分钟试用
 
 1. 解压后在 Mac 或 Windows 的现代浏览器中打开 `AtlasPatch-Studio.html`。内置样例和补丁功能都可离线使用。
@@ -16,7 +33,7 @@ AtlasPatch 的离线图集补丁工作台。旧版和新版可以来自游戏背
 
 浏览器可能拦截连续下载。每次下载后先查看下载列表，再取下一项。若缺少文件，可在单独的标签页重新打开相同示例，只下载所需文件。使用自己的素材时请保留原页面和输入文件。
 
-工作台右上角显示发行版本，单文件 HTML 已内嵌 MoonBit 布局与校验引擎。解压发行 ZIP 后即可使用；从源码运行 `python3 studio/build.py` 可重新生成 HTML。
+工作台右上角显示构建版本。单文件 HTML 已内嵌 MoonBit 布局与校验引擎。
 
 ## 定位发生变化的素材
 
@@ -37,7 +54,7 @@ AtlasPatch 的离线图集补丁工作台。旧版和新版可以来自游戏背
 
 一份输入目录含有 `atlas.json` 与从零开始连续编号的 `page-0.png`、`page-1.png` 等文件。图集格式为 `{"format":"atlaspatch/1","layout":{"width":160,"height":128,"pages":1,"placements":[...]}}`，每个 placement 含 `id,page,x,y,w,h`。新旧页面的宽高须一致，页数可变，像素坐标从左上角起算。同一素材使用稳定的相对路径 ID。
 
-从源码构建网页需要 Python 3.9 或更高版本。根目录的 `cli/engine.mjs` 是已编译引擎。源码开发后运行 `sh scripts/build.sh` 可更新引擎；在仓库根目录运行 `python3 studio/build.py` 可将其嵌入网页。需要核对旧版接口时，可用 `--atlaspatch` 指定可信的本地引擎文件。
+从源码构建网页需要 Python 3.9 或更高版本。根目录的 `cli/engine.mjs` 是已编译引擎。源码开发后运行 `sh scripts/build.sh` 可更新引擎；在仓库根目录运行 `python3 studio/build.py` 可将其嵌入离线网页。需要核对旧版接口时，可用 `--atlaspatch` 指定可信的本地引擎文件。
 
 ## 命令行与复用
 
@@ -92,4 +109,4 @@ node examples/generate.mjs
 node --test tests/*.test.mjs
 ```
 
-`examples/benchmark.csv` 含 10 个场景 × 5 种策略的实际生成结果，网格压页默认预算 13 件，混合尺寸及局部重排默认预算 1 件。`examples/before`、`examples/after` 和 `examples/sample-update.atpatch` 可直接用于 CLI 或导入工作台。测试覆盖随机页尺寸、含透明 RGB 的 RGBA、空页增删、布局变化、错误基线、损坏补丁、并发创建、命令行及工作台事件。工作台事件测试使用 DOM 和画布替身。第三方实现及其许可证见 `vendor/`。
+`examples/benchmark.csv` 含 10 个场景 × 5 种策略的实际生成结果，网格压页默认预算 13 件，混合尺寸及局部重排默认预算 1 件。`examples/before`、`examples/after` 和 `examples/sample-update.atpatch` 可直接用于 CLI 或导入工作台。测试覆盖随机页尺寸、含透明 RGB 的 RGBA、空页增删、布局变化、错误基线、损坏补丁、并发创建、命令行及工作台事件。工作台事件测试使用 DOM 和画布替身。跨语言回收测试需 Python 3.9+ 与 Pillow，缺少依赖时该项会标记为跳过。第三方实现及其许可证见 `vendor/`。

@@ -1,0 +1,769 @@
+{
+  "corpusSha256": "0d8f53c79f7cdf813ae12d43a066809a95fe723ff8cb5b588477f8add48601c4",
+  "seeds": [
+    20261220,
+    735013,
+    831473,
+    267877,
+    967229
+  ],
+  "sides": [
+    240,
+    256,
+    272,
+    288
+  ],
+  "stepBytes": 16384,
+  "audit": {
+    "cases": 600,
+    "rotations": 2400,
+    "reclaimPlans": 1800,
+    "pixelReplays": 4200,
+    "zeroByteRepeats": 1800
+  },
+  "inputSha256": "ee14c0757d1a19409b378ac059d9895ba95fb2acf24c9f6f35285bea2b7ccefe",
+  "baselineSha256": "c57cdf0c7ca3233671dae786a6536d12681599c57b58d9334295d3d94dc9bedd",
+  "outputSha256": "d30b559664dfa9f38122e549b295296d1ce81a9a86368202f32797898fff4373",
+  "decisionsSha256": "1fe14ea0504f3a3ee2df307576a5cc7626cb3e844b6d7b40a6b28fa08e0c906a",
+  "witnessesSha256": "aaeb315602e036e4b24f8696a6b9f1e719ab662595072e27e83cb90e15eba818",
+  "bounds": [
+    {
+      "key": "735013/272/29",
+      "feasible": {
+        "pages": 3,
+        "moves": 11,
+        "area": 10950
+      },
+      "observed": {
+        "pages": 3,
+        "moves": 11,
+        "area": 10950
+      },
+      "missed": false
+    },
+    {
+      "key": "831473/288/26",
+      "feasible": {
+        "pages": 2,
+        "moves": 13,
+        "area": 37170
+      },
+      "observed": {
+        "pages": 2,
+        "moves": 13,
+        "area": 37170
+      },
+      "missed": false
+    },
+    {
+      "key": "267877/272/14",
+      "feasible": {
+        "pages": 3,
+        "moves": 9,
+        "area": 11539
+      },
+      "observed": {
+        "pages": 3,
+        "moves": 9,
+        "area": 11539
+      },
+      "missed": false
+    },
+    {
+      "key": "267877/288/27",
+      "feasible": {
+        "pages": 2,
+        "moves": 13,
+        "area": 37823
+      },
+      "observed": {
+        "pages": 2,
+        "moves": 13,
+        "area": 37823
+      },
+      "missed": false
+    },
+    {
+      "key": "967229/256/25",
+      "feasible": {
+        "pages": 2,
+        "moves": 13,
+        "area": 42295
+      },
+      "observed": {
+        "pages": 2,
+        "moves": 13,
+        "area": 42295
+      },
+      "missed": false
+    },
+    {
+      "key": "967229/256/28",
+      "feasible": {
+        "pages": 3,
+        "moves": 14,
+        "area": 37988
+      },
+      "observed": {
+        "pages": 3,
+        "moves": 14,
+        "area": 37988
+      },
+      "missed": false
+    },
+    {
+      "key": "967229/272/14",
+      "feasible": {
+        "pages": 3,
+        "moves": 12,
+        "area": 12455
+      },
+      "observed": {
+        "pages": 3,
+        "moves": 12,
+        "area": 12455
+      },
+      "missed": false
+    }
+  ],
+  "strategies": {
+    "fixed": {
+      "pages": 2112,
+      "rgbaBytes": 582037504,
+      "savedVsFixed": 0,
+      "moves": 1939,
+      "area": 2276421,
+      "logical": 1939,
+      "staging": 581544960,
+      "peakStaging": 1183744,
+      "copy": 324039144,
+      "upload": 0,
+      "calls": 32449,
+      "fewer": 0,
+      "more": 0
+    },
+    "byCount": {
+      "pages": 2066,
+      "rgbaBytes": 568409088,
+      "savedVsFixed": 13628416,
+      "moves": 2290,
+      "area": 3547915,
+      "logical": 4075,
+      "staging": 567916544,
+      "peakStaging": 1183744,
+      "copy": 324039144,
+      "upload": 0,
+      "calls": 32450,
+      "fewer": 46,
+      "more": 0
+    },
+    "byArea": {
+      "pages": 2085,
+      "rgbaBytes": 573775872,
+      "savedVsFixed": 8261632,
+      "moves": 2157,
+      "area": 2896823,
+      "logical": 2968,
+      "staging": 573283328,
+      "peakStaging": 1183744,
+      "copy": 324039144,
+      "upload": 0,
+      "calls": 32453,
+      "fewer": 27,
+      "more": 0
+    },
+    "rotations": {
+      "pages": 2035,
+      "rgbaBytes": 560907264,
+      "savedVsFixed": 21130240,
+      "moves": 2490,
+      "area": 4163057,
+      "logical": 5120,
+      "staging": 560414720,
+      "peakStaging": 1183744,
+      "copy": 324039144,
+      "upload": 0,
+      "calls": 32454,
+      "fewer": 77,
+      "more": 0
+    },
+    "reclaim": {
+      "pages": 2028,
+      "rgbaBytes": 558901248,
+      "savedVsFixed": 23136256,
+      "moves": 2567,
+      "area": 4321401,
+      "logical": 3999,
+      "staging": 558408704,
+      "peakStaging": 1183744,
+      "copy": 324039144,
+      "upload": 0,
+      "calls": 32457,
+      "fewer": 84,
+      "more": 0,
+      "proofs": {
+        "lower_bound": 574,
+        "none": 26
+      },
+      "limits": 21,
+      "trials": 375
+    },
+    "half": {
+      "pages": 2035,
+      "rgbaBytes": 560641024,
+      "savedVsFixed": 21396480,
+      "moves": 2495,
+      "area": 4083984,
+      "logical": 3817,
+      "staging": 560148480,
+      "peakStaging": 1183744,
+      "copy": 324039144,
+      "upload": 0,
+      "calls": 32459,
+      "fewer": 77,
+      "more": 0,
+      "proofs": {
+        "lower_bound": 579,
+        "none": 21
+      },
+      "limits": 17,
+      "trials": 362
+    },
+    "quarter": {
+      "pages": 2128,
+      "rgbaBytes": 586100736,
+      "savedVsFixed": -4063232,
+      "moves": 1661,
+      "area": 1816817,
+      "logical": 1860,
+      "staging": 585608192,
+      "peakStaging": 1183744,
+      "copy": 324039144,
+      "upload": 0,
+      "calls": 32444,
+      "fewer": 14,
+      "more": 30,
+      "proofs": {
+        "lower_bound": 597,
+        "none": 3
+      },
+      "limits": 1,
+      "trials": 268
+    }
+  },
+  "comparisons": {
+    "fewerThanBothRankings": {
+      "count": 38,
+      "examples": [
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 5,
+          "costs": {
+            "fixed": [
+              4,
+              4,
+              3429
+            ],
+            "rotations": [
+              3,
+              9,
+              21146
+            ],
+            "reclaim": [
+              3,
+              9,
+              21146
+            ],
+            "half": [
+              3,
+              9,
+              21146
+            ],
+            "quarter": [
+              4,
+              4,
+              3429
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 11,
+          "costs": {
+            "fixed": [
+              4,
+              5,
+              5004
+            ],
+            "rotations": [
+              3,
+              14,
+              28516
+            ],
+            "reclaim": [
+              3,
+              14,
+              28516
+            ],
+            "half": [
+              3,
+              14,
+              28516
+            ],
+            "quarter": [
+              4,
+              5,
+              5004
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 25,
+          "costs": {
+            "fixed": [
+              4,
+              3,
+              3463
+            ],
+            "rotations": [
+              3,
+              10,
+              21530
+            ],
+            "reclaim": [
+              3,
+              10,
+              21530
+            ],
+            "half": [
+              3,
+              10,
+              21530
+            ],
+            "quarter": [
+              4,
+              3,
+              3463
+            ]
+          }
+        }
+      ]
+    },
+    "beatsRotations": {
+      "count": 8,
+      "examples": [
+        {
+          "seed": 735013,
+          "w": 272,
+          "step": 29,
+          "costs": {
+            "fixed": [
+              4,
+              0,
+              0
+            ],
+            "rotations": [
+              4,
+              0,
+              0
+            ],
+            "reclaim": [
+              3,
+              11,
+              10950
+            ],
+            "half": [
+              3,
+              11,
+              10950
+            ],
+            "quarter": [
+              3,
+              11,
+              10950
+            ]
+          }
+        },
+        {
+          "seed": 831473,
+          "w": 288,
+          "step": 26,
+          "costs": {
+            "fixed": [
+              3,
+              0,
+              0
+            ],
+            "rotations": [
+              2,
+              13,
+              37827
+            ],
+            "reclaim": [
+              2,
+              13,
+              37170
+            ],
+            "half": [
+              2,
+              13,
+              37170
+            ],
+            "quarter": [
+              3,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "seed": 267877,
+          "w": 256,
+          "step": 25,
+          "costs": {
+            "fixed": [
+              3,
+              10,
+              16920
+            ],
+            "rotations": [
+              3,
+              5,
+              12823
+            ],
+            "reclaim": [
+              2,
+              14,
+              31466
+            ],
+            "half": [
+              2,
+              14,
+              31466
+            ],
+            "quarter": [
+              3,
+              5,
+              12823
+            ]
+          }
+        }
+      ]
+    },
+    "losesToRotations": {
+      "count": 0,
+      "examples": []
+    },
+    "unproven": {
+      "count": 26,
+      "examples": [
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 13,
+          "costs": {
+            "fixed": [
+              4,
+              6,
+              6199
+            ],
+            "rotations": [
+              4,
+              6,
+              6199
+            ],
+            "reclaim": [
+              4,
+              6,
+              6199
+            ],
+            "half": [
+              4,
+              6,
+              6199
+            ],
+            "quarter": [
+              4,
+              6,
+              6199
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 288,
+          "step": 11,
+          "costs": {
+            "fixed": [
+              3,
+              0,
+              0
+            ],
+            "rotations": [
+              3,
+              0,
+              0
+            ],
+            "reclaim": [
+              3,
+              0,
+              0
+            ],
+            "half": [
+              3,
+              0,
+              0
+            ],
+            "quarter": [
+              3,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 288,
+          "step": 26,
+          "costs": {
+            "fixed": [
+              3,
+              0,
+              0
+            ],
+            "rotations": [
+              3,
+              0,
+              0
+            ],
+            "reclaim": [
+              3,
+              0,
+              0
+            ],
+            "half": [
+              3,
+              0,
+              0
+            ],
+            "quarter": [
+              3,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    },
+    "moreMovedPixelsThanFixed": {
+      "count": 103,
+      "examples": [
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 5,
+          "costs": {
+            "fixed": [
+              4,
+              4,
+              3429
+            ],
+            "rotations": [
+              3,
+              9,
+              21146
+            ],
+            "reclaim": [
+              3,
+              9,
+              21146
+            ],
+            "half": [
+              3,
+              9,
+              21146
+            ],
+            "quarter": [
+              4,
+              4,
+              3429
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 11,
+          "costs": {
+            "fixed": [
+              4,
+              5,
+              5004
+            ],
+            "rotations": [
+              3,
+              14,
+              28516
+            ],
+            "reclaim": [
+              3,
+              14,
+              28516
+            ],
+            "half": [
+              3,
+              14,
+              28516
+            ],
+            "quarter": [
+              4,
+              5,
+              5004
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 25,
+          "costs": {
+            "fixed": [
+              4,
+              3,
+              3463
+            ],
+            "rotations": [
+              3,
+              10,
+              21530
+            ],
+            "reclaim": [
+              3,
+              10,
+              21530
+            ],
+            "half": [
+              3,
+              10,
+              21530
+            ],
+            "quarter": [
+              4,
+              3,
+              3463
+            ]
+          }
+        }
+      ]
+    },
+    "quarterCostsExtraPages": {
+      "count": 100,
+      "examples": [
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 5,
+          "costs": {
+            "fixed": [
+              4,
+              4,
+              3429
+            ],
+            "rotations": [
+              3,
+              9,
+              21146
+            ],
+            "reclaim": [
+              3,
+              9,
+              21146
+            ],
+            "half": [
+              3,
+              9,
+              21146
+            ],
+            "quarter": [
+              4,
+              4,
+              3429
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 11,
+          "costs": {
+            "fixed": [
+              4,
+              5,
+              5004
+            ],
+            "rotations": [
+              3,
+              14,
+              28516
+            ],
+            "reclaim": [
+              3,
+              14,
+              28516
+            ],
+            "half": [
+              3,
+              14,
+              28516
+            ],
+            "quarter": [
+              4,
+              5,
+              5004
+            ]
+          }
+        },
+        {
+          "seed": 20261220,
+          "w": 240,
+          "step": 25,
+          "costs": {
+            "fixed": [
+              4,
+              3,
+              3463
+            ],
+            "rotations": [
+              3,
+              10,
+              21530
+            ],
+            "reclaim": [
+              3,
+              10,
+              21530
+            ],
+            "half": [
+              3,
+              10,
+              21530
+            ],
+            "quarter": [
+              4,
+              3,
+              3463
+            ]
+          }
+        }
+      ]
+    },
+    "cappedBeatsUncapped": {
+      "count": 0,
+      "examples": []
+    }
+  }
+}

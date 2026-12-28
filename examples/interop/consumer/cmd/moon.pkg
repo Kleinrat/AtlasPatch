@@ -1,0 +1,13 @@
+import {
+  "example/atlas-interop" @adapter,
+  "Kleinrat/atlaspatch/src/atlas" @ap,
+  "mizchi/atlas" @host,
+  "moonbitstack/moongfx" @gfx,
+  "moonbitstack/moongfx/soft",
+  "moonbitstack/moonimage/raster",
+  "example/atlas-interop/tiles",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")

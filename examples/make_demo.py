@@ -1,15 +1,24 @@
 """Build reproducible PNG fixtures, compare packing policies, and write an offline viewer."""
 import argparse
 import base64
+from contextlib import ExitStack
 from io import BytesIO
 import json
 from pathlib import Path
+import subprocess
 import sys
-
-from PIL import Image, ImageDraw
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli"))
-from atlaspatch import bake, changed_mask, compare, read_page
+try:
+    from PIL import Image, ImageDraw
+except ModuleNotFoundError as exc:
+    if __name__ != "__main__" or exc.name != "PIL":
+        raise
+    Image = None
+else:
+    from atlas_io import new_directory, node_executable
+    from atlaspatch import bake, changed_mask, compare, read_page
 
 COLORS = ["#f6b457", "#5dd6c3", "#f37986", "#97bbff", "#c6a0f6", "#8ad68c", "#ffc4ae"]
 CASES = [
@@ -83,7 +92,27 @@ def data_url(image):
 
 
 def export(root):
-    root.mkdir(parents=True, exist_ok=True)
+    node_executable()
+    if not root.exists():
+        with new_directory(root) as tmp:
+            _write_demo(tmp)
+        return
+
+    # Preserve a caller's empty directory, including its permissions.
+    if root.is_symlink() or not root.is_dir() or any(root.iterdir()):
+        raise ValueError(f"output already exists, use a new or empty directory: {root}")
+    with TemporaryDirectory(dir=root) as stage, ExitStack() as rollback:
+        tmp = Path(stage)
+        _write_demo(tmp)
+        if any(p.name != tmp.name for p in root.iterdir()):
+            raise ValueError(f"output is no longer empty: {root}")
+        for item in list(tmp.iterdir()):
+            dest = item.rename(root / item.name)
+            rollback.callback(dest.rename, item)
+        rollback.pop_all()
+
+
+def _write_demo(root):
     cases, record = [], {}
     for key, title, description, page in CASES:
         base = root / key
@@ -123,5 +152,11 @@ def export(root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    export(parser.parse_args().output)
+    parser.add_argument("output", type=Path, help="new or empty output directory")
+    args = parser.parse_args()
+    if Image is None:
+        parser.error("Pillow is required. Run python3 -m pip install -r requirements.txt in the project root.")
+    try:
+        export(args.output)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        sys.exit(f"AtlasPatch: {exc}")

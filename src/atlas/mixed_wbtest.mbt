@@ -391,3 +391,71 @@ test "height tie-break reduces moved area on a fragmented 344px sheet" {
   assert_eq(r.anchor_moves, 1)
   assert_true(r.moved_area <= 841L)
 }
+
+///|
+test "release layers match independent bit enumeration and Int64 caps" {
+  let pool : Array[Placement] = Array::makei(12, i => {
+    id: i.to_string(),
+    page: i,
+    x: 0,
+    y: 0,
+    w: 16384,
+    h: 16384 - i % 3,
+  })
+  for cap in [536854528L, 2147483648L, 3221225472L] {
+    for mandatory in [0, 1, 2] {
+      let mask = (1 << mandatory) - 1
+      let layers : Array[Array[(Int64, Int32)]] = Array::makei(13, _ => [])
+      for bits in 0..<4096 {
+        if (bits & mask) != mask {
+          continue
+        }
+        let mut cost = 0L
+        for i, p in pool {
+          if (bits & (1 << i)) != 0 {
+            cost += (p.w * p.h).to_int64()
+          }
+        }
+        if cost <= cap {
+          layers[bits.popcnt()].push((cost, bits))
+        }
+      }
+      for i in mandatory..<12 {
+        let expected = layers[i + 1]
+        expected.sort()
+        assert_eq(release_masks(pool, layers[i], cap), expected)
+      }
+    }
+  }
+}
+
+///|
+test "a previous pack target hitting its node cap must not prune the next target" {
+  let rows = [
+    ("a0", 0, 0, 0, 1, 1),
+    ("a1", 0, 1, 1, 1, 1),
+    ("a2", 0, 3, 0, 1, 1),
+    ("a3", 0, 2, 2, 1, 1),
+    ("a4", 0, 3, 3, 1, 1),
+    ("a5", 0, 1, 4, 1, 1),
+    ("a6", 0, 4, 6, 1, 1),
+    ("a7", 0, 0, 6, 1, 1),
+    ("z", 1, 3, 0, 1, 1),
+  ]
+  let placements : Array[Placement] = rows.map(t => {
+    let (id, page, x, y, w, h) = t
+    { id, page, x, y, w, h, }
+  })
+  let previous : Layout = { width: 7, height: 12, pages: 2, placements, }
+  let sprites : Array[Sprite] = placements.map(p => {
+    id: p.id,
+    w: p.w,
+    h: p.h,
+  })
+  sprites.push({ id: "big", w: 4, h: 6, })
+  sprites.push({ id: "big2", w: 4, h: 6, })
+  let r = pack_with_report(7, 12, sprites, Some(previous), move_budget=5).unwrap()
+  assert_true(r.node_limit_hit)
+  assert_eq((r.search_nodes, r.trials), (8669, 138))
+  assert_true(validate_layout(r.layout) is Ok(_))
+}

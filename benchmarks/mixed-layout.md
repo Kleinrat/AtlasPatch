@@ -18,6 +18,15 @@ unzip -p /tmp/AtlasPatch-0.7.0.zip AtlasPatch-0.7.0/cli/engine.mjs > /tmp/atlasp
 node benchmarks/mixed-layout.mjs --check benchmarks/mixed-layout-results.json /tmp/atlaspatch-070.mjs cli/engine.mjs > /tmp/atlaspatch-comparison.json
 ```
 
+重新编译并准备分发引擎时，先保留上面的基线引擎，再生成单独的候选记录。
+
+```sh
+node benchmarks/mixed-layout.mjs /tmp/atlaspatch-070.mjs cli/engine.mjs > /tmp/atlaspatch-candidate-results.json
+diff -u benchmarks/mixed-layout-results.json /tmp/atlaspatch-candidate-results.json
+```
+
+检查引擎摘要和每组结果的变化。确认后用这份双引擎输出更新记录，重跑带 `--check` 的命令。打包时要求恰好两列，最后一列和 [Simple Icons 连续更新](icon-history/README.md)的引擎摘要都须与实际分发的引擎一致。用 `python3 tests/test_package.py` 可复查这一约束。
+
 脚本在素材摘要不符、图形越界或相交、素材 ID 或尺寸不符、移动超预算、回放不符以及指定的对照记录不符时均以非零状态退出。JSON 中的引擎列按命令行顺序排列。记录中的基线是 v0.7.0 发行包内的 cli/engine.mjs，SHA-256 为 `6da55d783a0ecccfbca55a6acd5497c7fd4539c1faf9794b1daffae8b2c037fe`。
 
 ## 高密度合成输入

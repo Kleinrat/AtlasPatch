@@ -13,8 +13,15 @@ FORMAT = "atlaspatch/1"
 ENGINE = Path(__file__).with_name("layout.mjs")
 
 
+def node_executable():
+    node = shutil.which(os.environ.get("ATLASPATCH_NODE", "node"))
+    if not node:
+        raise FileNotFoundError("Node.js 18+ is required. Install Node.js or set ATLASPATCH_NODE to its executable.")
+    return node
+
+
 def engine_request(command, request):
-    node = os.environ.get("ATLASPATCH_NODE", "node")
+    node = node_executable()
     result = subprocess.run([node, str(ENGINE), command], input=json.dumps(request),
                             capture_output=True, encoding="utf-8", check=True)
     return engine_result(result.stdout)
@@ -35,7 +42,7 @@ def layout(width, height, sprites, previous=None, move_budget=0):
 @contextmanager
 def engine_session():
     """Send independent JSON requests without restarting Node for every page."""
-    node = os.environ.get("ATLASPATCH_NODE", "node")
+    node = node_executable()
     with subprocess.Popen([node, str(ENGINE), "stream"], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         def request(command, payload):
@@ -73,8 +80,10 @@ def load_manifest(folder):
     return plan
 
 
-def write_manifest(folder, plan):
+def write_manifest(folder, plan, *, page_ids=None):
     data = dict(format=FORMAT, layout=plan)
+    if page_ids is not None:
+        data["page_ids"] = page_ids
     (folder / "atlas.json").write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
@@ -127,7 +136,7 @@ def read_rgba(stream, size):
         gray_key = bit_depth in (1, 2, 4) and image.mode != "P" and "transparency" in image.info
         if bit_depth == 16 or gray_key:
             stream.seek(0)
-            node = os.environ.get("ATLASPATCH_NODE", "node")
+            node = node_executable()
             pixels = subprocess.check_output([node, str(ENGINE.with_name("decode_png.mjs"))],
                                              input=stream.read())
             return Image.frombytes("RGBA", size, pixels)

@@ -18,6 +18,16 @@ const writes=[
   [[]]
 ];
 
+// After the drill it is valid to resume, steer or start over. An idle
+// recovery still needs a complete game state on both sides of the loss.
+function checkState(s,message){
+  assert(Number.isSafeInteger(s?.score)&&s.score>=0,message);
+  assert(Number.isSafeInteger(s.streak)&&s.streak>=0,message);
+  assert(typeof s.auto==="boolean"&&typeof s.paused==="boolean",message);
+  assert(Number.isFinite(s.time)&&s.time>=0,message);
+  for(const y of [s.y,s.goal])assert(Number.isFinite(y)&&y>=65&&y<=402,message);
+}
+
 // An idle restore can follow the drill without adding another update.
 function checkLatestRecovery(rec,atSwap,record){
   const message="顶层恢复与演练记录不一致";
@@ -27,18 +37,15 @@ function checkLatestRecovery(rec,atSwap,record){
   assert.deepEqual([rec.scene,rec.verifiedPages,rec.upload],
     [record.to,pages,{bytes:pages*pageBytes,calls:pages}],message);
   assert(rec.preserved===true&&[null,"apply","compare"].includes(rec.interrupted),message);
-  assert(Number.isSafeInteger(rec.before?.score)&&rec.before.score>=0,message);
+  checkState(rec.before,message);
   assert.deepEqual(rec.before,rec.after,message);
 }
 
 export function checkFlight(data){
   assert.equal(data.history?.length,3,"请刷新页面，按演练顺序完成三次更新后导出一次");
   const frozen=data.history[0].flight.requested;
-  assert(Number.isSafeInteger(frozen.score)&&frozen.score>0&&frozen.paused===true&&frozen.auto===false,
-    "请先得分，切换手动驾驶并暂停");
-  for(const key of ["score","streak","y","goal","time"])assert(Number.isFinite(frozen[key]),key);
-  assert(Number.isSafeInteger(frozen.streak)&&frozen.streak>=0&&frozen.time>=0);
-  for(const y of [frozen.y,frozen.goal])assert(y>=65&&y<=402,"飞船位置越界");
+  checkState(frozen,"首次请求缺少完整的航行状态或数值越界");
+  assert(frozen.score>0&&frozen.paused&&!frozen.auto,"请先得分，切换手动驾驶并暂停");
   const {history,recovery,frameIntervalsMs,...latest}=data;
   const {recovery:atSwap,frameIntervalsMs:intervals,...record}=history[2];
   assert.deepEqual(latest,record,"顶层更新与最后一条历史记录不一致");

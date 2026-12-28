@@ -1,5 +1,5 @@
 ///|
-fn has_overlap(rects : Array[Rect]) -> Bool {
+fn has_overlap(rects : Array[Rect], width : Int32, height : Int32) -> Bool {
   if rects.length() <= 16 {
     for i, r in rects {
       for j in 0..<i {
@@ -9,6 +9,28 @@ fn has_overlap(rects : Array[Rect]) -> Bool {
       }
     }
     return false
+  }
+  // A dense, aligned cell atlas has a cheap exact overlap test.
+  // The bounds check preceding this call makes each cell index valid.
+  // A mixed size or off-grid origin falls back with all rectangles intact.
+  let w = rects[0].w
+  let h = rects[0].h
+  let columns = width / w
+  let cells = columns * (height / h)
+  if cells <= 4 * rects.length() && rects[1].w == w && rects[1].h == h {
+    let occupied = Array::make(cells, false)
+    for r in rects {
+      if r.w != w || r.h != h || r.x % w != 0 || r.y % h != 0 {
+        break
+      }
+      let index = r.y / h * columns + r.x / w
+      if occupied[index] {
+        return true
+      }
+      occupied[index] = true
+    } nobreak {
+      return false
+    }
   }
   // Sweep from left to right. Until a collision, active vertical intervals
   // are disjoint, so only the nearest intervals above and below can intersect.
@@ -37,6 +59,17 @@ fn has_overlap(rects : Array[Rect]) -> Bool {
 ///|
 /// Check IDs, page counts, dimensions, bounds and overlaps in an external layout.
 pub fn validate_layout(plan : Layout) -> Result[Unit, String] {
+  match validated_placements(plan) {
+    Ok(_) => Ok(())
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Keep the proven-unique IDs as a placement index for callers that need it.
+fn validated_placements(
+  plan : Layout,
+) -> Result[Map[String, Placement], String] {
   if plan.width <= 0 ||
     plan.height <= 0 ||
     plan.width > 16384 ||
@@ -46,7 +79,7 @@ pub fn validate_layout(plan : Layout) -> Result[Unit, String] {
   if plan.pages < 0 || plan.pages > 65536 {
     return Err("invalid page count")
   }
-  let seen : Map[String, Bool] = Map([])
+  let seen : Map[String, Placement] = Map([], capacity=plan.placements.length())
   let groups : Map[Int32, Array[Rect]] = Map([])
   for p in plan.placements {
     if p.id == "" || seen.contains(p.id) {
@@ -64,15 +97,15 @@ pub fn validate_layout(plan : Layout) -> Result[Unit, String] {
       p.page >= plan.pages {
       return Err("old placement is out of bounds")
     }
-    seen[p.id] = true
+    seen[p.id] = p
     groups.get_or_init(p.page, () => []).push(p.rect())
   }
   for _, rects in groups {
-    if has_overlap(rects) {
+    if has_overlap(rects, plan.width, plan.height) {
       return Err("overlapping old placements")
     }
   }
-  Ok(())
+  Ok(seen)
 }
 
 ///|

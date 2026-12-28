@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星港货栈 · AtlasPatch Migration</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#80f4cf;--muted:#a9b9d5;--line:#303e5c;--amber:#ffcf85;--ink:#eff5ff;--board:#171f35}
+body{margin:0;background:radial-gradient(ellipse at 20% -30%,#34446d,transparent 58%),#0d1222;color:var(--ink);font:14px/1.55 system-ui,"PingFang SC",sans-serif;min-height:100vh;font-variant-numeric:tabular-nums}
+main{max-width:1190px;margin:auto;padding:0 28px 24px}
+header,.brand,.bar,.topic,.row,footer,.actions{display:flex;gap:12px;align-items:center;justify-content:space-between}
+header{height:70px;border-bottom:1px solid var(--line)}
+.brand{font-size:18px;font-weight:750}
+.brand svg{width:26px;fill:var(--mint)}
+small,footer,label,.note{font-size:13px;color:var(--muted)}
+.mono,.metric b,.tag,.brand span,h1 span{font-family:ui-monospace,monospace}
+.brand span,.tag{font-size:12px;letter-spacing:1.5px;color:var(--mint)}
+.topic{margin:22px 0 14px;flex-wrap:wrap}
+h1,h2,p{margin:0}
+h1{font-size:30px;letter-spacing:2px}
+h1 span{font-size:14px;color:var(--muted);letter-spacing:2px}
+h2{font-size:17px}
+.tag{background:#203b3b;padding:5px 11px;border-radius:6px;letter-spacing:0}
+.grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(310px,1fr);gap:18px;align-items:start}
+.box{background:var(--board);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.stage{aspect-ratio:2;position:relative;isolation:isolate;background:#1b1d41}
+.stage canvas,.rack{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.rack{background:linear-gradient(#19224188,#151a34aa),repeating-linear-gradient(0deg,#58699688 0 1px,#13193188 1px 24.6%,#6175ad66 24.6% 25%);box-shadow:inset 0 0 50px #12182b99}
+.stage:after{content:"";position:absolute;inset:0;box-shadow:inset 30px 0 24px -18px #151830b5,inset -30px 0 24px -18px #151830b5;pointer-events:none}
+.bar{padding:13px 18px;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;border:1px solid #41516f;background:#25314e;border-radius:8px;padding:7px 13px;cursor:pointer}
+button:enabled:hover,select:enabled:hover{border-color:var(--mint)}
+button:disabled,select:disabled{opacity:.48;cursor:default}
+button:focus-visible,select:focus-visible{outline:2px solid #fff}
+#apply{background:var(--mint);color:#132d33;font-weight:750;flex:1;border:0;padding:10px}
+#shift{color:var(--mint);margin-left:8px}
+.controls{padding:20px}
+label{display:block;margin:13px 0 5px}
+select{display:block;width:100%;padding:9px}
+.check{display:flex;align-items:center;gap:6px;color:var(--ink);margin-bottom:16px}
+input,progress{accent-color:var(--mint)}
+progress{display:block;width:100%;height:8px;border:0;background:#283551;margin:18px 0 12px}
+progress::-webkit-progress-bar{background:#283551}
+progress::-webkit-progress-value{background:var(--mint)}
+#status{min-height:44px;overflow-wrap:anywhere;color:var(--muted)}
+#status.error{color:#ff9f9f}
+#verified{margin:12px 0;color:var(--mint);border-top:1px solid var(--line);padding-top:12px}
+#lose,#burst{font-size:13px;width:100%}
+#burst{margin-top:10px}
+#queue{display:block;margin-top:6px;color:var(--amber)}
+#queue:empty{display:none}
+#rebuild{color:var(--amber);display:block;margin-top:9px}
+#rebuild:empty{display:none}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:15px 0;margin-top:16px}
+.metric{padding:0 15px;border-right:1px solid var(--line)}
+.metric:last-child{border:none}
+.metric b{font-size:clamp(17px,1.8vw,24px);display:block;white-space:nowrap}
+#copy{color:var(--mint)}
+#upload{color:var(--amber)}
+.maps{padding:17px 20px;margin:18px 0 12px}
+.maps .row{flex-wrap:wrap}
+#pages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:15px 0 10px}
+.page{display:flex;align-items:center;gap:15px;padding:10px;border-radius:10px;background:#10172a}
+.page canvas{width:38%;image-rendering:pixelated;background:repeating-conic-gradient(#202944 0 25%,#17203b 0 50%) 0/10px 10px}
+.page small{display:block}
+.page b{font:600 15px ui-monospace,monospace}
+.retired canvas{opacity:.28;filter:grayscale(1)}
+.retired b{color:var(--muted)}
+#comparison{color:var(--amber)}
+footer{flex-wrap:wrap;font-size:12px}
+@media(max-width:960px){main{padding:0 16px 20px}.grid{grid-template-columns:1fr}.page{gap:10px}.brand span{display:none}}
+@media(max-width:760px){#pages{grid-template-columns:1fr 1fr}.page canvas{max-width:96px}h1 span{display:none}.metrics{grid-template-columns:1fr 1fr;row-gap:14px}.metric:nth-child(even){border:none}header small{font-size:11px}.brand{font-size:16px}.maps{padding:14px}.bar{padding:12px}.page small{font-size:11px}.page b{font-size:13px}.actions{gap:7px}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M1 1h17v17H1zm20 0h10v10H21zM1 21h10v10H1zm20-7h10v17H14V21h7z"/></svg>AtlasPatch <span>MIGRATION</span></div>
+<small>MoonBit + WebGL 2　<!--VERSION--></small></header>
+<div class="topic"><h1>星港货栈 <span>ORBITAL DEPOT</span></h1><span class="tag" id="current">准备入库</span></div>
+<div class="grid">
+<section aria-label="传送带">
+<div class="box">
+<div class="stage"><canvas id="sky" width="480" height="240" aria-hidden="true"></canvas><div class="rack"></div>
+<canvas id="field" width="960" height="480" aria-label="四行传送带持续绘制保留的货物图标"></canvas></div>
+<div class="bar"><div>保留货物 <span class="mono" id="count">—</span><small class="mono" id="shift"></small></div>
+<div class="actions"><button id="back" disabled>← 上一格</button><button id="pause" disabled>暂停滚动</button><button id="next" disabled>下一格 →</button></div></div>
+</div>
+<div class="box metrics" aria-label="本次迁移的实测值">
+<div class="metric"><small>GPU 复制</small><b id="copy">—</b><small>旧页 → 新页</small></div>
+<div class="metric"><small>CPU 上传</small><b id="upload">—</b><small>RGBA8</small></div>
+<div class="metric"><small>逐页读回</small><b id="read">—</b><small id="frames">等待更新</small></div>
+<div class="metric"><small>暂存基础层</small><b id="staging">—</b><small>新分配纹理</small></div>
+</div>
+</section>
+<aside class="box controls">
+<div class="row"><h2>分帧迁移</h2><small class="mono" id="revision">—</small></div>
+<label for="target">目标图集</label>
+<select id="target" disabled><option value="compact">清仓 · 回收稀疏页</option><option value="accent">换色 · 清仓并替换 1 件</option><option value="full">补货 · 恢复全部图标</option></select>
+<label for="pace">每帧传输上限 · 含校验</label>
+<select id="pace" disabled><option value="128">128 B · 1 次调用</option><option value="256">256 B · 1 次调用</option><option value="1024">1 KiB · 4 次调用</option></select>
+<label class="check"><input type="checkbox" id="allow" checked disabled>允许从旧纹理复制相同内容</label>
+<div class="actions"><button id="apply" disabled>应用更新</button><button id="cancel" disabled>取消</button></div>
+<progress id="progress" value="0" max="1" aria-label="迁移进度"></progress>
+<p id="status" role="status">正在载入离线引擎…</p>
+<p id="verified">等待首次读回</p>
+<button id="burst" disabled>连发 3 次 · 清仓 → 补货 → 换色</button>
+<small id="queue" role="status"></small>
+<button id="lose" style="margin-top:9px" disabled>模拟上下文丢失并恢复</button>
+<small id="rebuild"></small>
+</aside>
+</div>
+<section class="box maps">
+<div class="row"><h2>物理页与稠密索引</h2><span id="comparison"></span></div>
+<div id="pages"></div>
+<p class="note" id="explain"></p>
+</section>
+<footer><span>数字按 API 实际提交的 RGBA8 矩形计量。初始化和恢复单独统计。</span><span>本地生成素材 · 无外部请求</span></footer>
+</main>
+<script type="text/plain" id="third-party-notices"><!--NOTICES--></script>
+<script type="module">
+/*APP*/
+</script>
+</body>
+</html>

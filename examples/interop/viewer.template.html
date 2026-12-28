@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AtlasPatch · 字形缓存回放</title>
+<style>
+:root{color-scheme:dark;--ink:#ecf1fc;--muted:#a3aec3;--line:#303c52;--sea:#47e2cb;--sun:#ffaa4e}
+*{box-sizing:border-box}
+body{margin:0;background:#0c1220;color:var(--ink);font:15px/1.6 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:21px 30px}
+header,.line,.inspect,nav,.pages,.facts{display:flex;gap:12px}
+header,.line,.inspect{align-items:center;justify-content:space-between}
+header{padding-bottom:12px;border-bottom:1px solid var(--line);font:600 14px ui-monospace,monospace;letter-spacing:1px;color:var(--sea)}
+small,p,details,footer{color:var(--muted)}
+small{font-size:13px}
+h1{font-size:clamp(23px,4vw,38px);line-height:1.24;margin:15px 0 6px}
+p{margin:0 0 16px}
+button{cursor:pointer;font:inherit;color:var(--ink);background:#151e30;border:1px solid var(--line);border-radius:8px}
+button:disabled{opacity:.45;cursor:default}
+button:enabled:hover,button:focus-visible{outline:2px solid var(--sun);outline-offset:2px}
+nav{flex-wrap:wrap;gap:7px}
+nav button{flex:auto;white-space:nowrap;padding:8px 14px}
+nav button[aria-pressed=true]{background:var(--sea);border-color:var(--sea);color:#0c1220;font-weight:700}
+#note{min-height:50px;padding:14px 0;color:var(--ink)}
+.pages{display:grid;grid-template-columns:repeat(4,1fr)}
+.page{min-width:0;padding:13px;border-radius:12px;background:#141e30;border:1px solid var(--line)}
+.line{gap:4px;font-size:14px}
+.page b,.value,.id{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.board{margin-top:10px;display:grid;grid-template-columns:repeat(4,1fr);aspect-ratio:1;position:relative;background-color:#0b1323}
+canvas{image-rendering:pixelated}
+.board canvas{position:absolute;inset:0;width:100%;height:100%}
+.board button,.cell{position:relative;border:1px solid #26324788;border-radius:0;background:none;padding:0;z-index:1}
+.board button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #fff;background:#ffffff10}
+.retired{background:repeating-linear-gradient(135deg,#10192a 0 9px,#131e30 9px 11px);color:var(--muted)}
+.retired .board{display:flex;align-items:center;justify-content:center;background:none;font-size:14px}
+.inspect{justify-content:start;gap:18px;min-height:78px;margin:12px 0;padding:12px;border-radius:12px;background:#182339;flex-wrap:wrap}
+#focus{width:54px;height:54px}
+#address{flex:1;min-width:175px}
+#address b{font-size:17px}
+#address small{display:block}
+.inspect button{padding:8px 12px;font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);margin:12px 0}
+.value{display:block;font-size:clamp(16px,2.2vw,23px);font-weight:600}
+#gpu{padding:12px 15px;margin:14px 0;border:1px solid var(--line);border-radius:12px;background:#141e30}
+#gpu .line{gap:8px;flex-wrap:wrap}
+#gpu b{color:var(--sea)}
+#gpu button{padding:5px 12px;font-size:13px}
+#gpu canvas{display:block;width:100%;height:auto;background:#091222;border-radius:6px;margin:10px 0}
+#gpu [hidden]{display:none}
+#gpu p{margin:4px 0 0;font-size:13px}
+#gpu .bad{color:var(--sun)}
+#gpu-metrics{font-variant-numeric:tabular-nums;color:var(--ink)}
+details,footer{border-top:1px solid var(--line);padding:12px 0;font-size:13px}
+summary{cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:700px){
+  main{padding:18px 14px}.pages,.facts{grid-template-columns:repeat(2,1fr);gap:8px}
+  .page{padding:8px}.line,small{font-size:12px}.inspect{gap:8px}header{font-size:12px}
+}
+#soft{display:flex;align-items:center;flex-wrap:wrap;gap:18px;background:#151e30;padding:16px;border-radius:12px;margin:14px 0}
+#soft div{flex:1;min-width:185px}
+#soft canvas{width:160px;height:160px;background:#0b1323;border-radius:6px}
+#soft p{margin:5px 0;font-size:14px}
+#soft input{width:min(100%,390px);accent-color:var(--sea)}
+#soft output{display:block;color:var(--sea);font-weight:600}
+</style>
+<main>
+<header><span>AtlasPatch / 字形缓存</span><small>MoonBit · 离线字形回放</small></header>
+<h1>移动两个字形，回收两页</h1>
+<p>挑一个字形，再切换筛选和搬动预算。白框跟随资源 ID，页头显示物理页号和当前逻辑序号。下方可查看 WebGL 2 实际迁移。</p>
+<nav aria-label="查看实测版本">
+<button data-key="initial">全部 64 字</button>
+<button data-key="filtered">筛选 32 字</button>
+<button data-key="one">允许搬 1 字</button>
+<button data-key="compact">允许搬 2 字</button>
+<button data-key="restored">改色与恢复</button>
+<button data-key="regrown">补回 32 字</button>
+</nav>
+<div id="note" aria-live="polite"></div>
+<section class="pages" id="boards" aria-label="渲染器页面"></section>
+<section class="inspect" aria-label="所选字形">
+<canvas id="focus" width="8" height="8"></canvas>
+<div id="address" aria-live="polite"><b class="id" id="name"></b><small id="move"></small></div>
+<button id="follow">跟踪搬动的 A</button>
+<button id="pinned">跟踪固定的 A</button>
+</section>
+<section class="facts" aria-label="本次操作">
+<div><small>渲染页</small><span class="value" id="count"></span></div>
+<div><small>RGBA8 基础层</small><span class="value" id="size"></span></div>
+<div><small>CPU 回放复制</small><span class="value" id="copy"></span></div>
+<div><small>CPU 回放上传</small><span class="value" id="upload"></span></div>
+</section>
+<section id="gpu" aria-label="WebGL 2 字形核对" aria-busy="true">
+<div class="line"><b>WebGL 2 · 保留字形</b><span id="gpu-page" class="id"></span>
+<div class="line"><button id="again" disabled>重复应用</button><button id="lose" disabled>断开并恢复</button></div></div>
+<canvas id="glyphs" width="960" height="120" hidden aria-label="从实际纹理采样的保留字形"></canvas>
+<div class="line"><span id="gpu-metrics"></span><small id="gpu-generation"></small></div>
+<p role="status" id="gpu-status">正在初始化。若浏览器不支持 WebGL 2，可继续查看上方 CPU 快照。</p>
+</section>
+<section id="soft" aria-label="MoonBit 软件画布回放">
+<canvas id="software" width="64" height="64" aria-label="moongfx 软件画布逐帧读回"></canvas>
+<div><b>moongfx · 字形裁切缓存</b>
+<p>拖动滑块逐帧核对。每帧都用原图完整重绘作对照，比较所有像素。这里统计重新裁切的字形数，与纹理传输量分开计算。</p>
+<input id="scrub" type="range" min="0" max="7" value="3" aria-label="选择已验证的画面">
+<output id="reads" for="scrub"></output></div></section>
+<details><summary>怎样核对这些数字</summary>
+<p>筛选保留每页 1、1、15、15 字。两档预算均从筛选后的四页独立计算。允许搬 2 字时，30 个物理句柄仍有效，32 个逻辑位置都已改变。每页 32 × 32 像素，每格 8 × 8 像素。实际分配还包括源快照、临时页与宿主缓存。</p>
+<p>上方的复制和上传来自 MoonBit 的 CPU 迁移命令，按 RGBA8 计数。回收时复制整张变动页中的所有有效字形。取消首帧的 512 B 单列，重复更新为 0 B。改色时上传 256 B，随后模拟设备丢失，恢复阶段重新上传 8,192 B。</p>
+<p>此页直接读取 JS 和 native 两端核对一致的像素快照。上游仓库仍持有四页，渲染器使用独立的页表。WebGL 2 以最近成功提交的版本为起点，按本次点击的目标重新规划。每帧最多传输 512 B、调用两次，含逐页读回。即使没有写入仍会校验。两种起点不同时，CPU 与 WebGL 2 的数字可以不同。未测量 GPU 耗时。</p>
+</details>
+<details><summary>字形与引擎的来源和许可</summary>
+<p>字形由 moonbitstack/moongfx 0.2.2 的 DemoFace 和 GlyphCache 绘制，使用两种配色。Copyright 2026 Leo Cheng. 图集来自 mizchi/atlas 0.7.2。</p>
+<pre><!--LICENSE--></pre></details>
+<footer>仅使用本地像素和系统字体。可离线打开，无需安装 MoonBit。</footer>
+</main>
+<script id="data" type="application/json"><!--DEMO--></script>
+<script>
+const get = id => document.getElementById(id);
+const demo = JSON.parse(get("data").textContent);
+function drawSoftware() {
+  const i = Number(get("scrub").value);
+  const label = ["首次绘制","筛选","取消搬页","搬入两页","重复应用","改色","恢复","补回原图"][i];
+  const {frame, reads, glyphs} = demo.renderer[i];
+  const rgba = Uint8ClampedArray.from(atob(frame), c => c.charCodeAt(0));
+  get("software").getContext("2d").putImageData(new ImageData(rgba, 64, 64), 0, 0);
+  get("reads").textContent = (i+1) + " / 8　" + label + " · 裁切 " + reads + " 个，复用 " + (glyphs-reads) + " 个";
+}
+get("scrub").addEventListener("input", drawSoftware);
+drawSoftware();
+const stages = {
+  initial: [null,"两种颜色共用 32 个字形掩码。点选橙色的 A，观察筛选后它会去哪里。"],
+  filtered: ["filter","四页各有存量。空页清理后仍有四页，橙色的 A 和 Q 各独占一页。"],
+  one: ["one_move","从筛选结果出发，允许搬动一个字形。腾出一整页，仍需保留三页。"],
+  compact: ["migrate","从筛选结果出发，橙色 A 和 Q 搬入空格。旧句柄保留 30 个，另两个按 ID 重新取址。"],
+  restored: ["restore","固定的 A 改色上传 256 B。随后模拟迁移中断和设备丢失，下方计数为恢复已提交版本的开销。"],
+  regrown: ["grow","从改色与恢复的两页补回 32 字，并恢复 A 原色。旧的 32 字都留在原位置，新字放入 104 和 105 页。"]
+};
+let stage = "filtered", selected = demo.moved[0];
+const put = (node, text) => { get(node).textContent = text; };
+const address = (f,p) => "页 " + f.ids[p.page] + " · 逻辑 " + p.page + " · (" + p.x + ", " + p.y + ")";
+function draw() {
+  const frame = demo[stage], glyphs = frame.layout.placements;
+  const find = (f, id) => f.layout.placements.find(p => p.id === id);
+  if (!find(frame,selected)) selected = demo.selected;
+  for (const button of document.querySelectorAll("nav button"))
+    button.setAttribute("aria-pressed",button.dataset.key === stage);
+  put("note",stages[stage][1]);
+  get("boards").replaceChildren();
+  for (const id of stage==="regrown"?frame.ids:demo.initial.ids) {
+    const page = frame.ids.indexOf(id), tile = document.createElement("article");
+    tile.className = "page" + (page < 0 ? " retired" : "");
+    const content = glyphs.filter(p => p.page === page);
+    const label = page < 0 ? "已回收" : "逻辑 " + page + " · " + content.length + " 字";
+    tile.innerHTML = '<div class="line"><b>#' + id + '</b><small>' + label + '</small></div><div class="board"></div>';
+    get("boards").append(tile);
+    const board = tile.lastElementChild;
+    if (page < 0) { board.textContent = "释放 4 KiB"; continue; }
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const bytes = Uint8ClampedArray.from(atob(frame.rgba[page]), c => c.charCodeAt(0));
+    const ctx = canvas.getContext("2d");
+    ctx.putImageData(new ImageData(bytes,32,32),0,0);
+    board.append(canvas);
+    for (let i=0; i<16; i++) {
+      const p = content.find(g => g.x === (i%4)*8 && g.y === Math.floor(i/4)*8);
+      if (!p) { const span = document.createElement("span"); span.className="cell"; board.append(span); continue; }
+      const button = document.createElement("button");
+      button.title = p.id + " · " + address(frame,p);
+      button.setAttribute("aria-label",button.title);
+      button.setAttribute("aria-pressed",p.id === selected);
+      button.onclick = () => { selected = p.id; draw(); get("boards").querySelector('[aria-pressed=true]').focus({preventScroll:true}); };
+      board.append(button);
+      if (p.id === selected) get("focus").getContext("2d").putImageData(ctx.getImageData(p.x,p.y,8,8),0,0);
+    }
+  }
+  const reference = stage === "regrown" ? demo.restored : demo.initial;
+  const previous = find(reference,selected);
+  const start = previous ? address(reference,previous) : "新增", end = address(frame,find(frame,selected));
+  put("name",selected);
+  put("move",start === end ? end : start + "  →  " + end);
+  const receipt = demo[stages[stage][0]];
+  put("count",frame.ids.length + " / 4");
+  put("size",frame.ids.length * 4 + " KiB");
+  for (const kind of ["copy","upload"])
+    put(kind,receipt ? Number(receipt[kind+"_bytes"]).toLocaleString("en-US")+" B" : "初始快照");
+}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => { stage=b.dataset.key; draw(); };
+get("follow").onclick = () => { selected=demo.moved[0]; draw(); };
+get("pinned").onclick = () => { selected=demo.selected; draw(); };
+draw();
+</script>
+<script type="module">
+/*GPU*/
+</script>
+</html>

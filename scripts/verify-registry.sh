@@ -31,10 +31,16 @@ write_quickstart() {
   test -s quickstart_test.mbt
 }
 
+test_consumer() {
+  for backend in js native wasm wasm-gc; do
+    echo "Registry consumer $version on $backend"
+    moon test --target "$backend" --deny-warn
+  done
+}
+
 write_quickstart "$installed/README.md"
 cmp "$installed/README.md" "$root/PACKAGE.md"
-moon test --target js --deny-warn
-moon test --target native --deny-warn
+test_consumer
 
 cp "$root/examples/consumer/moon.pkg" "$root/examples/consumer/public_test.mbt" .
 LC_ALL=C grep -q 'pub fn pack_with_report(' "$installed/src/atlas/pkg.generated.mbti"
@@ -44,5 +50,8 @@ LC_ALL=C grep -q 'pub fn plan_uploads(' "$installed/src/atlas/pkg.generated.mbti
 cp "$root/examples/consumer/update_test.mbt" .
 LC_ALL=C grep -q 'pub fn update_variants(' "$installed/src/atlas/pkg.generated.mbti"
 cp "$root/examples/consumer/variants_test.mbt" .
-moon test --target js --deny-warn
-moon test --target native --deny-warn
+for api in refresh_grid reclaim_pages page_delta replay_pages plan_migration AtlasStream::begin; do
+  LC_ALL=C grep -Fq "pub fn $api(" "$installed/src/atlas/pkg.generated.mbti"
+done
+cp "$root/examples/consumer/stream_test.mbt" "$root/examples/consumer/refresh_grid_test.mbt" .
+test_consumer
