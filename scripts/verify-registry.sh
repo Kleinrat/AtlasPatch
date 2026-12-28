@@ -9,6 +9,7 @@ trap 'rm -rf "$consumer"' 0
 cd "$consumer"
 echo 'name = "example/atlaspatch-registry-consumer"' > moon.mod
 echo 'version = "0.1.0"' >> moon.mod
+moon update
 moon add "Kleinrat/atlaspatch@$version"
 installed=.mooncakes/Kleinrat/atlaspatch
 LC_ALL=C grep -Fqx "version = \"$version\"" "$installed/moon.mod"

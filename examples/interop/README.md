@@ -6,9 +6,10 @@
 
 ## 运行
 
-需要 MoonBit 工具链、Node.js、native 所需的 C 编译器以及 Python 3.9+。在 AtlasPatch 根目录执行，首次解析公开依赖时可能需要访问 Mooncakes。已有完整缓存时可以离线复测。
+需要 MoonBit 工具链、Node.js、native 所需的 C 编译器以及 Python 3.9+。在 AtlasPatch 根目录执行以下命令。首次运行需要联网更新 Mooncakes 索引并下载依赖。已有完整缓存时可跳过第一行，离线复测。
 
 ```sh
+moon update
 python3 examples/interop/run.py out/interop
 ```
 

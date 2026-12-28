@@ -12,7 +12,7 @@
 
 ## 在另一个工程中安装
 
-首次试用可运行 `moon new --user example atlas-trial`，再运行 `cd atlas-trial`。已有模块可直接进入模块目录。
+首次试用可运行 `moon new --user example atlas-trial`，再运行 `cd atlas-trial`。已有模块可直接进入模块目录。首次安装前先运行 `moon update` 更新 Mooncakes 索引。
 
 ```sh
 moon add Kleinrat/atlaspatch@0.8.1

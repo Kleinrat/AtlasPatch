@@ -37,6 +37,7 @@ jobs:
           moon test --target wasm-gc --deny-warn
       - name: Check MoonBit glyph rendering and pygame-ce sprite updates
         run: |
+          moon update
           python3 examples/interop/run.py "$RUNNER_TEMP/glyphs"
           python3 -m pip install pygame-ce==2.5.6
           python3 examples/pygame_ce/run.py

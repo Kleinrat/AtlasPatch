@@ -93,7 +93,7 @@ python3 cli/atlaspatch.py plan out/plan-demo/double/old out/plan-demo/double/v2 
 (cd examples/consumer && moon test . --target js && moon test . --target native)
 ```
 
-在独立工程中运行 `moon add Kleinrat/atlaspatch@0.8.1`，按[包使用说明](PACKAGE.md)导入 `Kleinrat/atlaspatch/src/atlas`。三个示例分别验证原位追加、纹理边缘裁切和物理页回放。
+首次安装请在独立工程中先运行 `moon update` 更新索引，再运行 `moon add Kleinrat/atlaspatch@0.8.1`，按[包使用说明](PACKAGE.md)导入 `Kleinrat/atlaspatch/src/atlas`。三个示例分别验证原位追加、纹理边缘裁切和物理页回放。
 
 从与已发布版本一致的源码运行 `sh scripts/verify-registry.sh` 会新建临时工程，安装指定的 Mooncakes 版本，核对包首页逐字节一致，再运行 JS、native、Wasm 和 Wasm GC 测试。验证本地源码请用下文的 `sh scripts/verify.sh`。
 
