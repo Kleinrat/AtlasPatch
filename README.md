@@ -1,31 +1,35 @@
-# AtlasPatch
+# AtlasPatch · MoonBit 增量纹理图集引擎
 
-> **0.8.2**　Python 和 Studio 现在统一拒绝重名或路径有歧义的 ZIP 补丁成员。Node 命令行可创建多级输出目录。用 Node.js 24 在完整源码根目录运行 `node examples/icons/run.mjs`，可离线回放两版 Twemoji 图标的升级，查看复制、上传与重复应用的字节数。[缓存与回退](examples/icons/README.md) · [图像署名与 CC BY 4.0 许可](examples/icons/fixtures/ATTRIBUTION.md)
+**游戏还在运行，道具换了颜色、撤掉了一半，怎么少占显存、少传数据，还能保住当前画面？**
 
-AtlasPatch 是一个 MoonBit 增量纹理图集库。游戏背包、地图标记或字形缓存缩小时，它能选择保留哪些纹理页，限制搬动件数和像素面积，并给出可分帧执行的复制与上传计划。
+AtlasPatch 为游戏、地图和界面规划纹理图集的增量更新。你指定最多能搬几张小图，MoonBit 核心算出哪些图留在原位、哪些能复用旧像素、哪些需要上传。渲染器可以分帧执行，校验通过再切换，失败时继续用旧版。
 
-**从 90 张图标筛到 55 张时，哪一页应该退掉？** 三页各剩 3、36、16 张。固定顺序要搬 16 张才能省一页。保留原来的后两张纹理，只需搬 3 张。19 张图标的逻辑坐标发生变化。其中 16 张仍可用旧句柄查询新页号，实际搬动的 3 张要按 ID 重新查找。[图标实测与文件回放](docs/reclaim.md) · [算法对照](benchmarks/reclaim.md) · [MoonBit 公开示例](examples/consumer/stream_test.mbt)
+**[运行跨页对比](https://kleinrat.github.io/AtlasPatch/migration.html)**　·　[边玩边换图](https://kleinrat.github.io/AtlasPatch/arcade.html)　·　[用自己的图集试算](https://kleinrat.github.io/AtlasPatch/)　·　[接入 MoonBit](PACKAGE.md)
 
-搬动件数相同时，复制量也可能不同。例如两张 8×8 的页各有一块 6×8 素材，第二页还删掉了一块 2×2。把第三页唯一的 2×2 填到第二页右侧，就能沿用整张第一页。复制 208 B，暂存 256 B，上传 0 B。用 `moon test src/atlas/reclaim_wbtest.mbt --target js` 可复验这组 RGBA8 数据。
+## 64 件货物留下 32 件，只搬 2 件就能释放 2 页
 
-**接入实际渲染器**　[MoonBit 字形缓存](examples/interop/README.md)将迁移后的图页交给 moongfx 软件画布。8 帧共绘制 320 个字形，按句柄复用后只需裁切 100 次，每帧都与原图重绘核对。[pygame-ce 车队](examples/pygame_ce/README.md)在筛选、改色和扩容时保留选中车辆及行驶状态，可导出 6 张画面。两项都是本仓库的本地接入示例。
+在“星港货栈”里，每张纹理页放 16 个图标。清仓后四页各剩 **1、1、15、15 件**。如果只能从末页开始释放，就得先搬 15 件。允许回收任意页时，只需把两个黄色菱形填进后两页的空位，另外 30 件原地不动。
 
-**一分钟体验页回收**　在下方完整源码中生成[星港货栈](examples/webgl/migration.md)，点“运行对比”。同样保留 32 件货物，允许搬 2 件时，固定前缀需要 4 页并整页上传 16,384 B。自由选页只需 2 页，GPU 复制 8,192 B，CPU 上传 0 B。换色后再试，或把预算调到 0 和 30 件。表中只显示已读回校验的写入量。
+![星港货栈清仓对照。固定页序并整页上传需 4 页、CPU 上传 16 KiB。移动两个菱形图标后只需 2 页，GPU 复制 8 KiB，CPU 上传 0 B。](docs/atlas-update.svg)
 
-**验证渲染收益**　[moongfx 仓库地图](examples/downstream/README.md)将图集变化与屏幕变化分开处理，13 帧从 1,539 次绘制降为 442 次。全屏变化时局部跟踪反而有额外开销。[Three.js](examples/three/README.md)在同一上下文复用物理纹理。[Metal 对照](examples/metal/README.md)固定目标布局，分开计量规划、提交、GPU 时间和内存。可在同一台 Mac 上对比逐帧校验与预检输入、预置纹理数据与跨进程传输，分别记录同轮同帧耗时和包含读回校验的整段更新时间。上传更少不保证每帧更快。这些是随源码提供的接入实验，未获得上游采用或背书。
+打开[星港货栈](https://kleinrat.github.io/AtlasPatch/migration.html)，点 **运行对比**。默认清仓时，GPU 从旧纹理复制 8 KiB，CPU 上传 **0 B**。改选 **清仓并换色** 再运行，只改一张 8 × 8 图标，上传变为 **256 B**。重放同一更新，复制和上传都归零。以上只计纹理写入，另有校验读回。[查看对照条件](examples/webgl/migration.md)
 
-## 获取 0.8.2
+## 获取 0.8.3
 
 | 用途 | 入口 |
 | --- | --- |
 | 在线试用 | [图集工作台](https://kleinrat.github.io/AtlasPatch/) · [星港速递](https://kleinrat.github.io/AtlasPatch/arcade.html) · [星港货栈](https://kleinrat.github.io/AtlasPatch/migration.html) |
-| 安装 MoonBit 库 | `moon add Kleinrat/atlaspatch@0.8.2` · [Mooncakes](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.8.2) · [三个最小示例](PACKAGE.md) |
-| 下载源码、命令行和三个离线页面 | [完整 ZIP](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.2/AtlasPatch-0.8.2.zip) · [SHA256SUMS](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.2/SHA256SUMS) · [发行说明](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.8.2) |
-| 单独下载 HTML | [工作台](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.2/AtlasPatch-Studio-0.8.2.html) · [游戏](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.2/AtlasPatch-Arcade-0.8.2.html) · [跨页迁移](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.2/AtlasPatch-Migration-0.8.2.html) |
+| 安装 MoonBit 库 | `moon add Kleinrat/atlaspatch@0.8.3` · [Mooncakes](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.8.3) · [三个最小示例](PACKAGE.md) |
+| 下载源码、命令行和三个离线页面 | [完整 ZIP](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.3/AtlasPatch-0.8.3.zip) · [SHA256SUMS](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.3/SHA256SUMS) · [发行说明](https://github.com/Kleinrat/AtlasPatch/releases/tag/v0.8.3) |
+| 单独下载 HTML | [工作台](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.3/AtlasPatch-Studio-0.8.3.html) · [游戏](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.3/AtlasPatch-Arcade-0.8.3.html) · [跨页迁移](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.3/AtlasPatch-Migration-0.8.3.html) |
+
+**本版变化**　Studio 首屏按实际字节数建议发送补丁、完整新版或跳过传输。点击“回放并校验”，可以直接核对还原的布局和像素。
+
+**兼容性与离线示例**　Python 和 Studio 统一拒绝重名或路径有歧义的 ZIP 补丁成员。Node 命令行可创建多级输出目录。用 Node.js 24 在完整源码根目录运行 `node examples/icons/run.mjs`，可离线回放两版 Twemoji 图标的升级，查看复制、上传与重复应用的字节数。[缓存与回退](examples/icons/README.md) · [图像署名与 CC BY 4.0 许可](examples/icons/fixtures/ATTRIBUTION.md)
 
 ## 离线试用
 
-在完整源码根目录确认 `moon.mod` 中的版本是 `0.8.2`。源码已带编译好的 MoonBit 引擎，只用 Python 3.9+ 即可生成网页。按需运行下表中的命令。若已拿到完整发行包 `AtlasPatch-0.8.2.zip`，解压后进入 `AtlasPatch-0.8.2/`，直接打开对应页面。只有核心库源码时，请看[核心库测试](PACKAGE.md)。
+在完整源码根目录确认 `moon.mod` 中的版本是 `0.8.3`。源码已带编译好的 MoonBit 引擎，只用 Python 3.9+ 即可生成网页。按需运行下表中的命令。若已拿到完整发行包 `AtlasPatch-0.8.3.zip`，解压后进入 `AtlasPatch-0.8.3/`，直接打开对应页面。只有核心库源码时，请看[核心库测试](PACKAGE.md)。
 
 | 页面 | 从源码生成 | 生成后或解压后打开 |
 | --- | --- | --- |
@@ -93,13 +97,13 @@ python3 cli/atlaspatch.py plan out/plan-demo/double/old out/plan-demo/double/v2 
 
 ## 安装 MoonBit 库
 
-库只依赖 MoonBit 标准库。用 `moonc -v` 确认编译器为 `1.0.0-rc3` 或更高版本。**本地验证 0.8.2** 需要 Node.js 和 C 编译器。只检查 JS 时可省去最后的 native 测试。`examples/moon.work` 会让独立模块使用同一份源码，无需另行安装注册表包。
+库只依赖 MoonBit 标准库。用 `moonc -v` 确认编译器为 `1.0.0-rc3` 或更高版本。**本地验证 0.8.3** 需要 Node.js 和 C 编译器。只检查 JS 时可省去最后的 native 测试。`examples/moon.work` 会让独立模块使用同一份源码，无需另行安装注册表包。
 
 ```sh
 (cd examples/consumer && moon test . --target js && moon test . --target native)
 ```
 
-首次安装请在独立工程中先运行 `moon update` 更新索引，再运行 `moon add Kleinrat/atlaspatch@0.8.2`，按[包使用说明](PACKAGE.md)导入 `Kleinrat/atlaspatch/src/atlas`。三个示例分别验证原位追加、纹理边缘裁切和物理页回放。
+首次安装请在独立工程中先运行 `moon update` 更新索引，再运行 `moon add Kleinrat/atlaspatch@0.8.3`，按[包使用说明](PACKAGE.md)导入 `Kleinrat/atlaspatch/src/atlas`。三个示例分别验证原位追加、纹理边缘裁切和物理页回放。
 
 从与已发布版本一致的源码运行 `sh scripts/verify-registry.sh` 会新建临时工程，安装指定的 Mooncakes 版本，核对包首页逐字节一致，再运行 JS、native、Wasm 和 Wasm GC 测试。验证本地源码请用下文的 `sh scripts/verify.sh`。
 
@@ -109,7 +113,9 @@ python3 cli/atlaspatch.py plan out/plan-demo/double/old out/plan-demo/double/v2 
 
 也可以[打开跨页合并样例](https://kleinrat.github.io/AtlasPatch/?scene=merge&sprite=items%2Fgem-21.png)，点击宝石的旧版、新版位置，再点“回放并校验”。成功时会显示“布局和全部 1 页 RGBA 与新版一致”。离线时直接打开本地 `studio/AtlasPatch-Studio.html`，在“跨页合并”中搜索 `gem-21.png`。下文命令都在包含 `moon.mod` 的源码根目录运行。
 
-地图和游戏常把许多小图合成一张纹理。更新两件道具时，重新排布整个背包会改变大量坐标，锁定所有旧坐标又可能多占一张纹理。AtlasPatch 把这个取舍交给使用者：给出允许移动的旧素材数量，由 MoonBit 库返回新布局。PNG 命令行是这个库的一个使用方。
+[试算局部换图](https://kleinrat.github.io/AtlasPatch/?scene=edit)，对比 PNG 补丁和完整 ZIP 的实际大小。切到“位图字体”看整包更小的情形，再切到“相同版本”看为什么可以跳过传输。
+
+[在热更新中模拟断开](https://kleinrat.github.io/AtlasPatch/arcade.html?recovery=1)，观察 WebGL 上下文恢复后能否重试更新，同时保持分数和驾驶模式。[查看设备要求和复验步骤](examples/webgl/README.md)
 
 | 想核对的内容 | 仓库入口 | 可核对的结果 |
 | --- | --- | --- |
@@ -127,6 +133,16 @@ sh scripts/verify.sh
 
 脚本先检查编译器版本与源码，构建 JS 桥接和 native 核心。测试阶段检查 JS/native 核心、独立消费者、随包引擎、PNG 回放、工作台与 Python 双向补丁互读，并构建嵌入真实引擎的 HTML。任何一项失败都会返回非零退出码。其中 `tests/check_reclaim.mjs` 独立枚举小图坐标并核对页号，`tests/check_migration.mjs` 比较整页 RGBA。设备实测、第三方依赖安装和 600 组基准各有单独入口。
 
+### 从更新决策到实际画面
+
+**从 90 张图标筛到 55 张时，哪一页应该退掉？** 三页各剩 3、36、16 张。固定顺序要搬 16 张才能省一页。保留原来的后两张纹理，只需搬 3 张。19 张图标的逻辑坐标发生变化。其中 16 张仍可用旧句柄查询新页号，实际搬动的 3 张要按 ID 重新查找。[图标实测与文件回放](docs/reclaim.md) · [算法对照](benchmarks/reclaim.md) · [MoonBit 公开示例](examples/consumer/stream_test.mbt)
+
+搬动件数相同时，复制量也可能不同。例如两张 8×8 的页各有一块 6×8 素材，第二页还删掉了一块 2×2。把第三页唯一的 2×2 填到第二页右侧，就能沿用整张第一页。复制 208 B，暂存 256 B，上传 0 B。用 `moon test src/atlas/reclaim_wbtest.mbt --target js` 可复验这组 RGBA8 数据。
+
+**接入实际渲染器**　[MoonBit 字形缓存](examples/interop/README.md)将迁移后的图页交给 moongfx 软件画布。8 帧共绘制 320 个字形，按句柄复用后只需裁切 100 次，每帧都与原图重绘核对。[pygame-ce 车队](examples/pygame_ce/README.md)在筛选、改色和扩容时保留选中车辆及行驶状态，可导出 6 张画面。两项都是本仓库的本地接入示例。
+
+**验证渲染收益**　[moongfx 仓库地图](examples/downstream/README.md)将图集变化与屏幕变化分开处理，13 帧从 1,539 次绘制降为 442 次。全屏变化时局部跟踪反而有额外开销。[Three.js](examples/three/README.md)在同一上下文复用物理纹理。[Metal 对照](examples/metal/README.md)固定目标布局，分开计量规划、提交、GPU 时间和内存。可在同一台 Mac 上对比逐帧校验与预检输入、预置纹理数据与跨进程传输，分别记录同轮同帧耗时和包含读回校验的整段更新时间。上传更少不保证每帧更快。这些是随源码提供的接入实验，未获得上游采用或背书。
+
 ### 月赛验收入口
 
 | 验收内容 | 核对方式 |
@@ -135,16 +151,16 @@ sh scripts/verify.sh
 | 2–3 · 公开历史与核心功能 | 查看[公开提交记录](https://github.com/Kleinrat/AtlasPatch/commits/main/)和[分发版本](https://github.com/Kleinrat/AtlasPatch/releases)。选“跨页合并”，可定位旧图，再回放补丁核对新版。 |
 | 4、6 · 安装、使用与最小示例 | [包使用说明](PACKAGE.md)展示从安装到第一个断言的过程。[独立模块](examples/consumer)演示从公开 API 更新图集。 |
 | 5、7 · 持续集成与测试 | [源码 CI](https://github.com/Kleinrat/AtlasPatch/actions/workflows/ci.yml)逐阶段检查、构建、测试。核心测试覆盖几何边界，PNG 回放比较逐页 RGBA；随包引擎另用独立几何算法复查。 |
-| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.8.2)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
+| 8 · 包仓库发布 | [Mooncakes 模块](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.8.3)及[发布后独立安装测试](https://github.com/Kleinrat/AtlasPatch/actions/workflows/registry.yml)。 |
 | 9 · 许可证与参考来源 | [MIT 许可证](LICENSE)和[第三方来源说明](NOTICE.md)。离线 HTML 内也含随附组件的许可证文本。 |
 
 #### 版本与入口
 
 | 入口 | 版本 | 对“按 ID 识别换色”提供什么 |
 | --- | --- | --- |
-| 此源码的 Python CLI | v0.8.2 | `diff --details` 返回 `pixel_changed_ids`，列出同尺寸但 RGBA 变化的素材 |
-| 同包 Studio | v0.8.2 | 工作台按素材显示“换图”或“移动并换图”，由 `studio/src/atlas.mjs` 的 `difference()` 裁切像素比较得出 |
-| Mooncakes 库 | `Kleinrat/atlaspatch@0.8.2` | 提供布局、布局差异、更新决策与矩形规划（`pack`、`pack_with_report`、`validate_layout`、`diff_layout`、`diff_placements`、`patch_regions`、`update_variants`、`choose_update`、`plan_uploads`）。CLI 和 Studio 负责像素比较和补丁打包 |
+| 此源码的 Python CLI | v0.8.3 | `diff --details` 返回 `pixel_changed_ids`，列出同尺寸但 RGBA 变化的素材 |
+| 同包 Studio | v0.8.3 | 工作台按素材显示“换图”或“移动并换图”，由 `studio/src/atlas.mjs` 的 `difference()` 裁切像素比较得出 |
+| Mooncakes 库 | `Kleinrat/atlaspatch@0.8.3` | 提供布局、布局差异、更新决策与矩形规划（`pack`、`pack_with_report`、`validate_layout`、`diff_layout`、`diff_placements`、`patch_regions`、`update_variants`、`choose_update`、`plan_uploads`）。CLI 和 Studio 负责像素比较和补丁打包 |
 
 CLI 与 Studio 可互读 `.atpatch`。回放删减专用的 `reclaim.json` 时，可用 CLI 的 `replay-pages`，也可在 [Studio](studio/README.md) 导入旧版目录后选择“载入补丁或回收 JSON”。v0.5.0 的 Studio 已支持按素材标记换图，当时 Python CLI 提供图页像素变化总量与几何差异。若需在旧版源码上复核 CLI 新字段，首次实现对应提交 `9b89fef`。
 
@@ -424,6 +440,6 @@ MoonBit 单测覆盖空位复用、非法旧布局、输入校验和退役页。
 
 许可证和依赖来源见 [LICENSE](LICENSE) 与 [NOTICE.md](NOTICE.md)。
 
-发布维护者可在 Git 克隆中执行 `python3 scripts/package.py out/release`，从当前提交生成源码 ZIP、三份独立 HTML 和 `SHA256SUMS`。它不会读取未提交改动。核对 `out/release/` 下的独立页面时，文件名带版本号，例如 `AtlasPatch-Arcade-0.8.2.html`。
+发布维护者可在 Git 克隆中执行 `python3 scripts/package.py out/release`，从当前提交生成源码 ZIP、三份独立 HTML 和 `SHA256SUMS`。它不会读取未提交改动。核对 `out/release/` 下的独立页面时，文件名带版本号，例如 `AtlasPatch-Arcade-0.8.3.html`。
 
 Mooncakes 发布使用 `sh scripts/publish-mooncakes.sh`。脚本从当前提交创建临时模块，将面向库使用者的 `PACKAGE.md` 作为包首页的 `README.md`。追加 `--dry-run` 可先校验发布内容。

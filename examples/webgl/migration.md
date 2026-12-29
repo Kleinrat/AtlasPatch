@@ -4,7 +4,7 @@
 
 ## 运行
 
-在 0.8.2 完整源码根目录执行。源码附带已编译的 JS 引擎，构建网页只需 Python 3.9+。已解压完整发行包时可跳过构建。第二条命令用 Node.js 22+ 做回归测试。改过 MoonBit 源码时，先用 `sh scripts/build.sh` 更新引擎。
+在 0.8.3 完整源码根目录执行。源码附带已编译的 JS 引擎，构建网页只需 Python 3.9+。已解压完整发行包时可跳过构建。第二条命令用 Node.js 22+ 做回归测试。改过 MoonBit 源码时，先用 `sh scripts/build.sh` 更新引擎。
 
 ```sh
 python3 examples/webgl/build_migration.py

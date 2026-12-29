@@ -49,7 +49,7 @@ async function openStudio(search="",duringStartup){
   return {get,downloads,context};
 }
 test("import, replay and download wait for the first atlas while the engine loads",async()=>{
-  const actions=["savePatch","saveTarget","saveBase","saveBest","verify","benchmark","policy",
+  const actions=["savePatch","saveTarget","saveBase","saveBest","verify","quickVerify","benchmark","policy",
     "replacement","patchFile","baseDir","targetDir","reuseBase","rawOld","rawNew"];
   const {get,downloads}=await openStudio("",read=>{
     for(const id of [...actions,"saveReport","saveReplay"])assert.equal(read(id).disabled,true,id);
@@ -60,6 +60,31 @@ test("import, replay and download wait for the first atlas while the engine load
   assert.equal(get("saveReplay").disabled,true);
   get("savePatch").click();
   assert.ok(downloads.get("update.atpatch").size>0);
+});
+test("first screen shows actual download sizes, replay results and the zero transfer case",async()=>{
+  const {get,downloads}=await openStudio();
+  const select=key=>get("scenarios").children.find(b=>b.dataset.key===key).click();
+  const bytes=()=>Number(get("decisionCost").textContent.replace(/,/g,"").replace(/ B$/,""));
+  assert.equal(get("decisionTitle").textContent,"建议发送补丁");
+  assert.match(get("sceneQuestion").textContent,/道具换色/);
+  assert.match(get("decisionWhy").textContent,/420 个像素改变/);
+  await get("saveBest").click();
+  assert.equal(bytes(),downloads.get("update.atpatch").size);
+  assert.equal(get("quickVerify").hidden,false);
+  await get("quickVerify").click();
+  assert.match(get("quickStatus").textContent,/校验通过/);
+  assert.equal(get("saveReplay").disabled,false);
+  await select("font");
+  assert.doesNotMatch(get("sceneQuestion").textContent,/道具换色/);
+  assert.equal(get("quickStatus").textContent,"");
+  assert.equal(get("quickVerify").hidden,true);
+  assert.equal(get("decisionTitle").textContent,"建议发送完整新版");
+  await get("saveBest").click();
+  assert.equal(bytes(),downloads.get("target-atlas.zip").size);
+  await select("same");
+  assert.equal(get("decisionTitle").textContent,"跳过传输");
+  assert.equal(bytes(),0);
+  assert.equal(get("saveBest").disabled,true);
 });
 test("built offline UI: all scenes, policies, patch replay, imports, errors, exports",async()=>{
   const {get,downloads,context}=await openStudio();
@@ -94,6 +119,9 @@ test("built offline UI: all scenes, policies, patch replay, imports, errors, exp
   // Opening a new atlas first must leave the sample behind. A failed old import
   // must retain that pending target until the matching old directory is read.
   await feed("targetDir",next);
+  assert.equal(get("decisionTitle").textContent,"等待旧版图集");
+  assert.equal(get("decisionCost").textContent,"");
+  assert.equal(get("quickVerify").hidden,true);
   assert.equal(get("metrics").hidden,true);assert.equal(get("oldFigure").hidden,true);
   assert.equal(get("newFigure").hidden,false);assert.equal(get("heatFigure").hidden,true);
   assert.equal(get("verify").disabled,true);assert.equal(get("savePatch").disabled,true);
@@ -259,6 +287,7 @@ test("mixed cards fit by rearranging additions alone and replay at each budget",
 
 test("large local update shows a certificate and hides it on unrelated scenes",async()=>{
   const {get}=await openStudio("?scene=local");
+  assert.match(get("sceneQuestion").textContent,/要搬几件/);
   assert.equal(get("layoutSummary").hidden,false);
   assert.match(get("layoutSummary").textContent,/已证明最优.*默认 2 页，当前 1 页，下界 1 页/);
   assert.equal(get("sprite").children.length,37);
@@ -343,6 +372,11 @@ test("reclaim demo, CPU-only fallback, external receipt, repeated delivery and P
   for(const id of ["saveRecipe","saveBase","saveTarget","savePatch"])await get(id).click();
   const recipe=downloads.get("reclaim.json");
   assert.equal(recipe.size,285);
+  assert.equal(get("decisionTitle").textContent,"回收 JSON");
+  assert.match(get("sceneQuestion").textContent,/回收图页/);
+  assert.equal(get("decisionCost").textContent,recipe.size+" B");
+  assert.match(get("decisionWhy").textContent,/3 → 2 页 · 搬动 3 件 · 重复写入 0 B/);
+  assert.equal(get("quickVerify").hidden,true);
   const wire=await recipe.text(),data=JSON.parse(wire);
   assert.deepEqual(data.delta.page_ids,[2,1]);
   const archive=async name=>Zip.loadAsync(await downloads.get(name).arrayBuffer());

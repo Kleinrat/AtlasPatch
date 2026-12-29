@@ -4,10 +4,12 @@ const fmt = n => n.toLocaleString("zh-CN");
 const size = n => n<1024 ? n+" B" : (n/1024).toFixed(2)+" KiB";
 let current, replay, report, revision=0, selectedScene="edit", engineFn;
 let focusedItem=null,focusedButton=null;
-const controls=["verify","savePatch","saveBase","saveTarget","saveReplay","saveBest","saveRecipe","checkGPU"];
+const controls=["verify","quickVerify","savePatch","saveBase","saveTarget","saveReplay","saveBest","saveRecipe","checkGPU"];
 const importControls=["baseDir","targetDir","rawOld","rawNew","reuseBase"];
 function message(text, error=false){
   $("message").textContent=text;$("message").classList.toggle("error",error);
+  $("quickStatus").textContent=error?text:"";
+  $("quickStatus").classList.toggle("error",error);
 }
 function selectOptions(element, entries){
   const old=element.value;
@@ -115,12 +117,44 @@ function renderItems(){
     td.colSpan=2;td.textContent=query?"没有匹配的素材 ID":"当前筛选下没有素材变化";tr.append(td);rows.push(tr);}
   $("items").replaceChildren(...rows);
 }
+function renderDecision(route){
+  const {base,target,delta,fullBytes,receipt}=current;
+  const show=(title,bytes,reason)=>{
+    $("decisionTitle").textContent=title;
+    $("decisionCost").textContent=bytes==null?"":fmt(bytes)+" B";
+    $("decisionWhy").textContent=reason;
+  };
+  $("quickVerify").hidden=!!receipt||route?.mode!=="patch";
+  if(!route){
+    show(base?"等待新版图集":"等待旧版图集",null,base?"导入新版，或在下方替换一张同尺寸 PNG。":"导入对应旧版后即可计算传输量。");
+    return;
+  }
+  if(receipt){
+    show("回收 JSON",receipt.bytes.length,base.layout.pages+" → "+target.layout.pages+" 页 · 搬动 "+
+      fmt(receipt.moves)+" 件 · 重复写入 "+fmt(receipt.repeatBytes)+" B");
+    return;
+  }
+  if(route.mode==="skip"){
+    show("跳过传输",route.bytes,"布局和全部像素一致，可以继续使用旧版。");
+    return;
+  }
+  const patch=route.mode==="patch";
+  const diff=Math.abs(fullBytes.length-delta.bytes.length);
+  const reason=diff?(patch?"比完整 ZIP 少 ":"比补丁少 ")+fmt(diff)+" B":"与补丁同样大，可直接使用完整包";
+  show(patch?"建议发送补丁":"建议发送完整新版",route.bytes,fmt(delta.changedPixels)+" 个像素改变 · "+reason);
+}
 function render(){
   const {base,target,delta,fullBytes,tag,note,scene}=current;
   $("sourceTag").textContent=tag;$("sceneNote").textContent=note;
   renderReclaim();
   $("reuseBaseOption").hidden=!(current.baseName && delta);
   const budgets=scenarios.find(s=>s.key===scene)?.budgets;
+  let question="图集更新，要传多少？";
+  if(current.receipt)question="只传指令，能回收图页吗？";
+  else if(budgets)question="省下一页，要搬几件？";
+  else if(scene==="edit")question="道具换色，要传整张图吗？";
+  else if(scene==="same")question="版本相同，还要传吗？";
+  $("sceneQuestion").textContent=question;
   $("gridControls").hidden=!budgets;
   if(budgets){
     const group=$("gridBudgets");
@@ -161,10 +195,12 @@ function render(){
     const saving=100*(1-delta.bytes.length/fullBytes.length);
     $("nRatio").textContent=(saving>=0?"省 ":"增 ")+Math.abs(saving).toFixed(1)+"%";
     const route=kit.delivery(delta,fullBytes);
+    renderDecision(route);
     $("route").textContent=(current.receipt?"PNG 方案 · ":"")+({patch:"发送补丁",full:"发送完整新版",skip:"版本一致，跳过传输"})[route.mode]+" · "+fmt(route.bytes)+" B";
     $("nPatch").title=delta.bytes.length+" B";$("nFull").title=fullBytes.length+" B";
     $("replayDetail").textContent="旧版 "+base.layout.pages+" 页 → 新版 "+target.layout.pages+" 页 · 写入 "+fmt(delta.copiedPixels)+" 像素";
   }else{
+    renderDecision(null);
     for(const id of ["nChanged","nPatch","nFull","nRatio"]){$(id).textContent="—";$(id).title="";}
     $("route").textContent="";
     $("replayDetail").textContent="";
@@ -356,13 +392,17 @@ onFiles("patchFile",files=>update(async()=>{
   const target=await kit.applyPatch(base,bytes);
   return {base,baseName:state.baseName,target,replayed:target,tag:"外部补丁",note:files[0].name+" 已通过基线与目标校验。工作台现按所选策略重新生成差异。"};
 },/\.json$/i.test(files[0].name)?null:"外部补丁已成功回放，可下载结果。"));
-$("verify").onclick=async()=>{
-  if(!current)return;const state=current,ticket=revision;$("verify").disabled=true;
+$("quickVerify").onclick=$("verify").onclick=async()=>{
+  if(!current?.delta)return;
+  const state=current,ticket=revision;
+  $("verify").disabled=$("quickVerify").disabled=true;
+  $("quickStatus").textContent="正在校验…";
   try{
     const output=await kit.applyPatch(state.base,state.delta.bytes);
     if(await kit.identity(output)!==await kit.identity(state.target))throw new Error("与当前新版不符");
     if(ticket!==revision)return;replay=output;
     message("校验通过 · 布局和全部 "+output.images.length+" 页 RGBA 与新版一致。");
+    $("quickStatus").textContent="校验通过 · 布局和 "+output.images.length+" 页像素一致";
   }catch(e){if(ticket===revision)message(e.message,true);}finally{if(ticket===revision)enable();}
 };
 $("savePatch").onclick=()=>save(current.delta.bytes,"update.atpatch","application/zip");

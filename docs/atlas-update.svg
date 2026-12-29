@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 936 246" width="936" height="246" role="img" aria-labelledby="title desc">
+  <title id="title">星港货栈清仓，最多搬动两件货物</title>
+  <desc id="desc">固定页序时四页各剩 1、1、15、15 件。把前两页的两件菱形货物分别移到后两页的空位，就能释放前两页。整页上传需 16 KiB，复用旧纹理时 GPU 复制 8 KiB，CPU 上传 0 B。</desc>
+  <defs>
+    <g id="empty">
+      <rect width="104" height="104" rx="10" fill="#0b2826" stroke="#50736b"/>
+      <path d="M27 5V99 M52 5V99 M77 5V99 M5 27H99 M5 52H99 M5 77H99" stroke="#32514c"/>
+    </g>
+    <rect id="kept" x="6" y="6" width="17" height="17" rx="4" fill="#a4e1c0"/>
+    <path id="moved" d="M14.5 3 26 14.5 14.5 26 3 14.5Z" fill="#ffd275"/>
+    <g id="three">
+      <use xlink:href="#kept"/><use xlink:href="#kept" x="25"/><use xlink:href="#kept" x="50"/>
+    </g>
+    <g id="row">
+      <use xlink:href="#three"/><use xlink:href="#kept" x="75"/>
+    </g>
+    <g id="sparse">
+      <use xlink:href="#empty"/><use xlink:href="#moved"/>
+    </g>
+    <g id="dense">
+      <use xlink:href="#empty"/>
+      <use xlink:href="#row"/><use xlink:href="#row" y="25"/>
+      <use xlink:href="#row" y="50"/><use xlink:href="#three" y="75"/>
+    </g>
+    <g id="full">
+      <use xlink:href="#dense"/><use xlink:href="#moved" x="75" y="75"/>
+    </g>
+  </defs>
+  <rect width="936" height="246" rx="18" fill="#123b34"/>
+  <g font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" fill="#f5fbef">
+    <g font-size="23" font-weight="650">
+      <text x="32" y="41">固定页序 · 整页上传</text>
+      <text x="765" y="41" text-anchor="middle">自由选页 · 复用旧像素</text>
+    </g>
+    <g transform="translate(32 60)">
+      <use xlink:href="#sparse"/><use xlink:href="#sparse" x="120"/>
+      <use xlink:href="#dense" x="240"/><use xlink:href="#dense" x="360"/>
+      <use xlink:href="#full" x="621"/><use xlink:href="#full" x="741"/>
+    </g>
+    <g fill="#bedad1" font-size="15" text-anchor="middle">
+      <text x="84" y="186">页 101</text><text x="204" y="186">页 205</text>
+      <text x="324" y="186">页 309</text><text x="444" y="186">页 412</text>
+      <text x="705" y="186">页 309</text><text x="825" y="186">页 412</text>
+    </g>
+    <text x="574" y="102" font-size="21" fill="#ffd275" text-anchor="middle" font-weight="650">搬 2 件</text>
+    <path d="M535 122H613 M600 110 613 122 600 134" fill="none" stroke="#ffd275" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <g font-size="20" font-weight="600">
+      <text x="32" y="224">4 页　CPU 上传 16 KiB</text>
+      <text x="733" y="224" text-anchor="middle" fill="#bdf6cb">2 页　CPU 上传 0 B　GPU 复制 8 KiB</text>
+    </g>
+  </g>
+</svg>

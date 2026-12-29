@@ -4,7 +4,7 @@
 
 一个可离线运行的 WebGL 2 飞行游戏。飞船、晶体和空间站使用本例生成的 RGBA 图。背景天空用 Canvas 2D 绘制。游戏通过 AtlasPatch 的公共 JS 桥接调用 MoonBit 求解器，无外部 CDN。
 
-使用 0.8.2 完整源码时，在根目录运行 `python3 studio/build.py --arcade`。已解压完整发行包时可跳过构建。用桌面浏览器打开 `studio/AtlasPatch-Arcade.html`。也可在 studio 目录运行 `python3 -m http.server 8080 --bind 127.0.0.1`，访问[本机演示](http://127.0.0.1:8080/AtlasPatch-Arcade.html)。需要 WebGL 2 和 Web Crypto。图形上下文不可用时页面会提示原因，普通 Studio 和命令行仍可独立使用。
+使用 0.8.3 完整源码时，在根目录运行 `python3 studio/build.py --arcade`。已解压完整发行包时可跳过构建。用桌面浏览器打开 `studio/AtlasPatch-Arcade.html`。也可在 studio 目录运行 `python3 -m http.server 8080 --bind 127.0.0.1`，访问[本机演示](http://127.0.0.1:8080/AtlasPatch-Arcade.html)。需要 WebGL 2 和 Web Crypto。图形上下文不可用时页面会提示原因，普通 Studio 和命令行仍可独立使用。
 
 ## 试飞
 

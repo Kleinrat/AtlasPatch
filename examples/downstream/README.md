@@ -2,7 +2,7 @@
 
 一辆小车从货架旁驶过时，旧位置要露出原来的地面，新位置要和半透明标记叠加。把小车图块换到另一张图集页时，屏幕则可以保持不变。[Screen](screen.mbt) 为这两类变化分别处理图集和画面。它接收按绘制顺序排列的资源 ID 和整数坐标，返回可以直接交给窗口或图像接收端的矩形及其预乘 RGBA8 像素。
 
-本例用三个公开第三方包和 AtlasPatch 0.8.2 做本地接入。仓库地图、素材和更新序列由本项目编写，没有上游采用或背书数据。
+本例用三个公开第三方包和 AtlasPatch 0.8.3 做本地接入。仓库地图、素材和更新序列由本项目编写，没有上游采用或背书数据。
 
 ## 复现
 
@@ -83,4 +83,4 @@ for rect in frame.regions {
 
 ## 依赖来源
 
-[AtlasPatch 0.8.2](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.8.2) 与本项目示例按 [MIT](../../LICENSE) 提供。[mizchi/atlas 0.7.2](https://mooncakes.io/docs/mizchi/atlas@0.7.2)、[moonbitstack/moongfx 0.2.2](https://mooncakes.io/docs/moonbitstack/moongfx@0.2.2)、[moonbitstack/moonimage 0.3.1](https://mooncakes.io/docs/moonbitstack/moonimage@0.3.1) 的模块声明均为 Apache-2.0。运行时由 MoonBit 解析依赖，本目录不附带第三方代码或二进制。
+[AtlasPatch 0.8.3](https://mooncakes.io/docs/Kleinrat/atlaspatch@0.8.3) 与本项目示例按 [MIT](../../LICENSE) 提供。[mizchi/atlas 0.7.2](https://mooncakes.io/docs/mizchi/atlas@0.7.2)、[moonbitstack/moongfx 0.2.2](https://mooncakes.io/docs/moonbitstack/moongfx@0.2.2)、[moonbitstack/moonimage 0.3.1](https://mooncakes.io/docs/moonbitstack/moonimage@0.3.1) 的模块声明均为 Apache-2.0。运行时由 MoonBit 解析依赖，本目录不附带第三方代码或二进制。
