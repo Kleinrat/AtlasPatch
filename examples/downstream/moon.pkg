@@ -1,0 +1,12 @@
+import {
+  "example/atlas-interop" @adapter,
+  "example/atlas-interop/tiles",
+  "moonbitstack/moongfx" @gfx,
+  "moonbitstack/moongfx/soft",
+  "moonbitstack/moonimage/raster",
+}
+
+import {
+  "example/atlas-interop" @adapter,
+  "mizchi/atlas" @host,
+} for "test"

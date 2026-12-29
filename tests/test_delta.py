@@ -1,4 +1,7 @@
 """End-to-end transfer across the published Studio format and the Python CLI."""
+from binascii import crc32
+from io import BytesIO
+from struct import pack
 import json
 import os
 import shutil
@@ -7,7 +10,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from zipfile import ZipFile
+import warnings
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from PIL import Image
 
@@ -182,6 +186,97 @@ class TransferTests(unittest.TestCase):
             self.assertNotEqual(repeat.returncode, 0)
             self.assertIn("already exists", repeat.stderr)
             self.assertEqual(list(output.iterdir()), [patch])
+
+    def test_both_clis_require_canonical_patch_paths(self):
+        examples = ROOT / "studio/examples"
+        with ZipFile(examples / "sample-update.atpatch") as archive:
+            entries = {n: archive.read(n) for n in archive.namelist()}
+        tile = json.loads(entries["patch.json"])["pages"][0]["rects"][0]["file"]
+        node = os.environ.get("ATLASPATCH_NODE", "node")
+        hosts = [[sys.executable, ROOT / "cli/atlaspatch.py"], [node, ROOT / "studio/cli/atlas-delta.mjs"]]
+
+        def unicode_path(raw, effective):
+            info = ZipInfo(raw)
+            path = effective.encode("utf-8")
+            info.extra = pack("<HHBI", 0x7075, len(path)+5, 1, crc32(raw.encode("ascii"))) + path
+            return info
+
+        with TemporaryDirectory() as tmp:
+            patch = Path(tmp) / "test.atpatch"
+            for key, name, ok in [
+                ("patch.json", "./patch.json", False),
+                (tile, "dir/../" + tile, False),
+                ("patch.json", unicode_path("extra.json", "patch.json"), False),
+                (tile, unicode_path(tile, "alternate.png"), False),
+                ("patch.json", unicode_path("patch.json", "patch.json"), True),
+            ]:
+                with ZipFile(patch, "w") as z:
+                    for k, v in entries.items():
+                        z.writestr(name if k == key else k, v)
+                    z.writestr("附加/说明.txt", b"OK")
+                for i, cli in enumerate(hosts):
+                    dest = Path(tmp) / str(i)
+                    with self.subTest(key=key, name=name, host=i):
+                        result = subprocess.run([*cli, "apply", examples / "before", patch, dest],
+                                                capture_output=True)
+                        self.assertEqual(result.returncode, 0 if ok else 1, result.stderr)
+                        self.assertEqual(dest.exists(), ok)
+                        if ok:
+                            self.assert_same_atlas(examples / "after", dest)
+
+    def test_both_clis_reject_duplicate_patch_members_before_replay(self):
+        examples = ROOT / "studio/examples"
+        node = os.environ.get("ATLASPATCH_NODE", "node")
+        hosts = {
+            "python": [sys.executable, ROOT / "cli/atlaspatch.py"],
+            "studio": [node, ROOT / "studio/cli/atlas-delta.mjs"],
+        }
+        with ZipFile(examples / "sample-update.atpatch") as archive:
+            members = {name: archive.read(name) for name in archive.namelist()}
+        meta = json.loads(members["patch.json"])
+        rect = meta["pages"][0]["rects"][0]
+        other_png = BytesIO()
+        Image.new("RGBA", (rect["w"], rect["h"])).save(other_png, "PNG")
+        conflicts = {
+            "patch.json": json.dumps(dict(meta, target="f" * 64)).encode(),
+            rect["file"]: other_png.getvalue(),
+        }
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            patch = root / "update.atpatch"
+            for name, other in conflicts.items():
+                original = members[name]
+                cases = {
+                    "unique": [(name, original)],
+                    "case-distinct": [(name, original), (name.upper(), other)],
+                    "identical": [(name, original), (name, original)],
+                    "conflict-first": [(name, other), (name, original)],
+                    "conflict-last": [(name, original), (name, other)],
+                    "dot-alias": [("./" + name, other), (name, original)],
+                    "parent-alias": [(name, original), ("dir/../" + name, other)],
+                }
+                for order, copies in cases.items():
+                    with ZipFile(patch, "w", compression=ZIP_DEFLATED) as archive, warnings.catch_warnings():
+                        warnings.filterwarnings("ignore", "Duplicate name:", UserWarning)
+                        for key, data in members.items():
+                            if key != name:
+                                archive.writestr(key, data)
+                        for key, data in copies:
+                            archive.writestr(key, data)
+                    for host, cli in hosts.items():
+                        with self.subTest(member=name, order=order, host=host):
+                            out = root / f"{host}-{name}-{order}"
+                            result = subprocess.run([*cli, "apply", examples / "before", patch, out],
+                                                    capture_output=True, encoding="utf-8")
+                            if order in ("unique", "case-distinct"):
+                                self.assertEqual(result.returncode, 0, result.stderr)
+                                self.assert_same_atlas(examples / "after", out)
+                            else:
+                                self.assertNotEqual(result.returncode, 0)
+                                self.assertRegex(result.stderr, "duplicate|重复|重名")
+                                self.assertFalse(out.exists())
+                            self.assertFalse(list(root.glob(".atlaspatch-*")))
 
     def test_cli_wrong_base_corruption_and_existing_outputs(self):
         old, new = (ROOT / "studio/examples" / name for name in ("before", "after"))

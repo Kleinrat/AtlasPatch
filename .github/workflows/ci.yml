@@ -39,6 +39,16 @@ jobs:
         run: |
           moon update
           python3 examples/interop/run.py "$RUNNER_TEMP/glyphs"
+          python3 examples/downstream/run.py "$RUNNER_TEMP/downstream" --local
+          (cd examples/metal/migration/grid && moon check --target js --deny-warn && moon build --release --target js)
+          node --test examples/metal/migration/*.test.mjs
+          (
+            cd examples/metal/migration
+            cp metalgrid.mjs "$RUNNER_TEMP/metalgrid.mjs"
+            trap 'cp "$RUNNER_TEMP/metalgrid.mjs" metalgrid.mjs' EXIT
+            cp grid/_build/js/release/build/metalgrid.js metalgrid.mjs
+            node --test grid-plan.test.mjs external.test.mjs
+          )
           python3 -m pip install pygame-ce==2.5.6
           python3 examples/pygame_ce/run.py
       - name: Rebuild the Git board and reject blank card labels
@@ -77,6 +87,14 @@ jobs:
           python3 tests/test_reclaim.py
           python3 studio/build.py --arcade
           node --test studio/tests/arcade.test.mjs studio/tests/reclaim.test.mjs studio/tests/refresh_grid.test.mjs
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Replay the offline PNG upgrade with cold, cached and baseline readers
+        run: |
+          node examples/icons/run.mjs
+          node examples/icons/run.mjs --cached
+          node examples/icons/run.mjs --baseline
       - name: Upload Studio
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
@@ -144,7 +162,7 @@ jobs:
         run: |
           python tests/test_reclaim.py
           python examples/webgl/build_migration.py
-          node --test studio/tests/migration.test.mjs studio/tests/reclaim.test.mjs studio/tests/refresh_grid.test.mjs
+          node --test studio/tests/cli-paths.test.mjs studio/tests/migration.test.mjs studio/tests/reclaim.test.mjs studio/tests/refresh_grid.test.mjs
       - name: Build offline Arcade
         run: python studio/build.py --arcade
       - name: Test offline Arcade

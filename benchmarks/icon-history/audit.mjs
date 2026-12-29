@@ -161,11 +161,19 @@ function verify(before, after, expected) {
   assert.equal(up, +plan.upload_bytes);
   assert.equal(copy, +plan.copy_bytes);
   for (const [i, out] of writes.entries()) assert.ok(out.equals(after.pages[i]), "pixel mismatch " + i);
+  let frames = 0, filled = 0, used = 0;
+  for (const step of plan.steps) {
+    const size = step.w * step.h * 4;
+    if (filled === 24 || used + size > request.max_step_bytes) filled = used = 0;
+    if (!filled++) frames++;
+    used += size;
+  }
   if (expected) {
     assert.equal(up, +expected.upload_bytes);
     assert.equal(copy, +expected.copy_bytes);
     assert.equal(stage, +expected.staging_bytes);
     assert.equal(plan.steps.length, expected.calls);
+    assert.equal(frames, expected.frames);
     assert.ok(expected.committed);
   }
   const repeat = invoke("migration_json", {
@@ -186,6 +194,7 @@ function verify(before, after, expected) {
     cross,
     stage,
     calls: plan.steps.length,
+    frames,
     applied: sha(Buffer.concat(writes)),
     repeatBytes: 0,
   };
@@ -216,7 +225,7 @@ function stable(before, pixels, state, limit) {
   assert.ok(moved(before, result).moved <= limit);
   return result;
 }
-let memory = { host: null, rebased: null, sticky: null, rolling: null, grid: null };
+let memory = { host: null, rebased: null, sticky: null, rolling: null, grid: null, reuse: null };
 const serial = { grid: 9999, sticky: { serial: 9999 }, rolling: { serial: 9999 } };
 const pixels = new Map(),
   rows = [];
@@ -284,6 +293,25 @@ for (const [i, r] of data.entries()) {
   assert.ok(r.survivorMoves <= 128);
   assert.equal(checked.moved_area, String(checked.moves * side * side));
   assert.equal(grid.ids.length, Math.ceil(pixels.size / 64));
+  // Recompute the ordinary proposal from this renderer's actual previous
+  // commit. Its layout can diverge from the grid control after a rename.
+  const previous = memory.reuse ?? host;
+  const proposal = invoke("refresh_grid_json", {
+    ...patch, before: previous.layout, page_ids: previous.ids,
+  });
+  const reuse = atlas(r.reuse, pixels);
+  assert.deepEqual(reuse.ids, proposal.page_ids);
+  const additions = new Set(proposal.added);
+  let edits = 0;
+  for (const p of proposal.layout.placements) {
+    const q = reuse.places.get(p.id);
+    if (p.page === q.page && p.x === q.x && p.y === q.y) continue;
+    assert.ok(additions.has(p.id), "assignment moved a retained ID");
+    edits++;
+  }
+  assert.ok(edits <= 2);
+  const ordinary = edits ? verify(previous,
+    atlas({layout:proposal.layout, ids:proposal.page_ids}, pixels)) : null;
   assert.equal(r.survivorMoves, 0);
   assert.equal(r.invalidated, 0);
   const row = {
@@ -294,14 +322,21 @@ for (const [i, r] of data.entries()) {
     lowerBound: Math.ceil(pixels.size / 64),
     dirty: r.dirty,
   };
-  for (const [label, next] of Object.entries({ host, rebased, sticky, rolling, grid })) {
+  for (const [label, next] of Object.entries({ host, rebased, sticky, rolling, grid, reuse })) {
     row[label] = verify(
       memory[label] ?? host,
       next,
-      label === "rebased" ? r.transfer : label === "grid" ? r.gridTransfer : undefined,
+      label === "rebased" ? r.transfer : label === "grid" ? r.gridTransfer :
+        label === "reuse" ? r.reuseTransfer : undefined,
     );
     memory[label] = next;
   }
+  if (ordinary) {
+    assert.ok(row.reuse.stage < ordinary.stage);
+    for (const k of ["copy", "up", "frames", "calls", "logical", "moved"])
+      assert.ok(row.reuse[k] <= ordinary[k], "assignment increased " + k);
+  }
+  row.reassigned = edits;
   rows.push(row);
   console.log(
     i,

@@ -1,8 +1,8 @@
 # AtlasPatch
 
-更新游戏道具、地图标记或界面图标时，可以指定允许移动的旧图数量，比较各布局占用的纹理页和实际传输字节，并规划 RGBA8 局部上传。0.8.1 可以从已有图集中回收任意物理页，生成删除与搬位记录，并在分帧迁移完成后一次性切换页表。核心只依赖 MoonBit 标准库。
+更新游戏道具、地图标记或界面图标时，可以指定允许移动的旧图数量，比较各布局占用的纹理页和实际传输字节，并规划 RGBA8 局部上传。0.8.2 可以从已有图集中回收任意物理页，生成删除与搬位记录，并在分帧迁移完成后一次性切换页表。核心只依赖 MoonBit 标准库。
 
-## 使用 0.8.1
+## 使用 0.8.2
 
 用 `moonc -v` 确认编译器为 `1.0.0-rc3` 或更高版本。[安装 MoonBit](https://www.moonbitlang.com/download/) 后，JS 测试还需 Node.js，native 测试还需 C 编译器。
 
@@ -15,7 +15,7 @@
 首次试用可运行 `moon new --user example atlas-trial`，再运行 `cd atlas-trial`。已有模块可直接进入模块目录。首次安装前先运行 `moon update` 更新 Mooncakes 索引。
 
 ```sh
-moon add Kleinrat/atlaspatch@0.8.1
+moon add Kleinrat/atlaspatch@0.8.2
 ```
 
 在使用方包的 `moon.pkg` 中为下面的测试声明依赖。新建的 `atlas-trial` 可以使用根目录的 `moon.pkg`。
@@ -100,7 +100,7 @@ test "retire the sparse first page and replay without repacking" {
 
 ## 选择方案与上传纹理
 
-v0.8.0 新增 `update_variants`。传入旧布局和初步目标布局，返回供调用方编码比较的候选。可选内容键提示同尺寸像素复用，`extra_moves` 限制内容交换额外移动的件数。请保留初步目标，逐个测量交付文件后一起交给 `choose_update`。[运行换色示例](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.1/examples/consumer/variants_test.mbt)可检查哪些 ID 交换了坐标。
+v0.8.0 新增 `update_variants`。传入旧布局和初步目标布局，返回供调用方编码比较的候选。可选内容键提示同尺寸像素复用，`extra_moves` 限制内容交换额外移动的件数。请保留初步目标，逐个测量交付文件后一起交给 `choose_update`。[运行换色示例](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.2/examples/consumer/variants_test.mbt)可检查哪些 ID 交换了坐标。
 
 `choose_update` 接收同一次更新的多份 `UpdateCandidate`，比较页数、移动件数、移动面积和调用方测得的传输字节。可选 `Memory`、`Traffic`、`Stable` 或 `Balanced`。先按上限过滤，再从可行的候选中选择。没有满足约束的方案时，`selected` 为 `None`。
 
@@ -110,10 +110,10 @@ v0.8.0 新增 `update_variants`。传入旧布局和初步目标布局，返回�
 
 混合尺寸布局在满足密铺条件时可进行有上限的精确覆盖回溯。`cover_nodes` 计入 `search_nodes`。`cover_limit_hit` 标记是否有方向触及上限。最终证明状态请读取 `optimal` 和 `proof`。
 
-[决策与上传测试](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.1/examples/consumer/update_test.mbt) · [WebGL 2 试玩](https://kleinrat.github.io/AtlasPatch/arcade.html)
+[决策与上传测试](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.2/examples/consumer/update_test.mbt) · [WebGL 2 试玩](https://kleinrat.github.io/AtlasPatch/arcade.html)
 
 ## 试用 PNG 工具和离线 Studio
 
-[下载 0.8.1 完整发行包](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.1/AtlasPatch-0.8.1.zip)并按[校验文件](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.1/SHA256SUMS)核对摘要。解压后可直接打开 `studio/AtlasPatch-Studio.html`、`studio/AtlasPatch-Arcade.html` 或 `out/AtlasPatch-Migration.html`。命令行工具位于 `cli/atlaspatch.py`。仅安装 Mooncakes 库时不包含这些文件。
+[下载 0.8.2 完整发行包](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.2/AtlasPatch-0.8.2.zip)并按[校验文件](https://github.com/Kleinrat/AtlasPatch/releases/download/v0.8.2/SHA256SUMS)核对摘要。解压后可直接打开 `studio/AtlasPatch-Studio.html`、`studio/AtlasPatch-Arcade.html` 或 `out/AtlasPatch-Migration.html`。命令行工具位于 `cli/atlaspatch.py`。仅安装 Mooncakes 库时不包含这些文件。
 
 [源码和验证记录](https://github.com/Kleinrat/AtlasPatch) · [在线示例](https://kleinrat.github.io/AtlasPatch/)

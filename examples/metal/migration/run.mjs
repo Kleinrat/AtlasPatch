@@ -4,6 +4,7 @@ import {readFileSync, writeFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {cell, glyphs, height, pageBytes, plansFor, request, sequence, sha, stepLimit, width} from "./workload.mjs";
+import {createGridStream} from "./grid-plan.mjs";
 
 // The shell creates a fresh working directory containing a private copy of the engine.
 const {migration_json, reclaim_json} = await import(pathToFileURL(resolve("engine.mjs")).href);
@@ -21,8 +22,16 @@ const cells = readFileSync("cells.rgba");
 const inputs = sequence(cells, reclaim_json);
 const clearMode = process.env.ATLASPATCH_METAL_CLEAR ?? "gaps";
 assert.ok(["gaps", "always"].includes(clearMode), "ATLASPATCH_METAL_CLEAR expects gaps or always");
+// Build the real upload stream from the private MoonBit grid entry. Keep
+// the public JSON implementation as an independent, byte-exact oracle.
+const stream = createGridStream(migration_json);
 const frames = inputs.map((frame, i) => {
   const methods = plansFor(migration_json, inputs[i - 1], frame);
+  const direct = stream.begin(frame);
+  direct.clear = methods.migrate.clear;
+  assert.deepEqual(direct, methods.migrate);
+  methods.migrate = direct;
+  stream.commit(); // offline sequence, submitted to the probe below
   if (clearMode === "always") {
     for (const p of [methods.noCopy, methods.migrate]) p.clear = p.pages.map(v => v.reuse === -1);
   }

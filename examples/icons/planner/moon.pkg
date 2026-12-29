@@ -1,0 +1,9 @@
+import {
+  "moonbitlang/core/cmp",
+}
+
+options(
+  link: { "js": { "format": "esm" } },
+)
+
+pkgtype(kind: "foreign_library")

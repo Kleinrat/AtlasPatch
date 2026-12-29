@@ -19,3 +19,5 @@ jobs:
         run: sh scripts/verify.sh compiler
       - name: Install from Mooncakes and test an external consumer on four backends
         run: sh scripts/verify-registry.sh
+      - name: Verify the published core with the downstream renderer on JS and native
+        run: python3 examples/downstream/run.py "$RUNNER_TEMP/downstream"

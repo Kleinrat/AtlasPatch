@@ -3,20 +3,26 @@ const $=id=>document.getElementById(id);
 const bytes=n=>n.toLocaleString("en-US")+" B";
 const field=$("field");
 const gl=field.getContext("webgl2",{alpha:true,antialias:false});
-let bank,catalog,render,loss,active,queue,batch,interrupted=false,drill=false;
+let bank,catalog,render,loss,active,queue,batch,panel,interrupted=false,drill=false;
 let last=0,shift=0,paused=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const wrap=x=>(x%960+960)%960;
 
 function status(text,error=false){
   $("status").textContent=text;
   $("status").classList.toggle("error",error);
+  if(error&&!bank?.current){
+    $("compareStatus").dataset.state="error";
+    $("compareStatus").textContent=text;
+  }
 }
 function controls(){
   const ready=!!bank?.current&&!interrupted;
-  for(const id of ["target","allow","pace","apply","burst"])$(id).disabled=!ready||queue.busy;
+  const busy=!!(queue?.busy||panel?.busy);
+  for(const id of ["target","allow","pace","apply","burst","budget","scenario","compare"])$(id).disabled=!ready||busy;
+  $("stopCompare").hidden=!panel?.busy;
   for(const id of ["pause","back","next"])$(id).disabled=!ready;
   $("pause").textContent=paused?"继续滚动":"暂停滚动";
-  $("cancel").disabled=!ready||!queue.busy;
+  $("cancel").disabled=!ready||!busy;
   $("lose").disabled=!ready||!loss;
   if(!loss)$("lose").textContent="浏览器未提供断开演练扩展";
 }
@@ -82,6 +88,7 @@ function migrate(){
   if(!done)return;
   if(!restoring)active=catalog[tag];
   interrupted=false;
+  if((initial||restoring)&&$("compareStatus").dataset.state==="error")panel.preview();
   displayPages();controls();
   if(restoring){
     $("rebuild").textContent="上次恢复上传 "+bytes(total.upload)+"，未计入本次更新";
@@ -96,6 +103,7 @@ function migrate(){
 function frame(time){
   const delta=Math.min(.08,(time-last)/1000);last=time;
   if(gl.isContextLost())return;
+  if(panel.busy)panel.advance();
   if(queue.busy){
     try{migrate();}catch(error){
       if(gl.isContextLost())return;
@@ -133,10 +141,12 @@ async function boot(){
   paintSky($("sky"));
   render=flightRenderer(gl);
   bank=migrationBank(gl,core);
+  panel=comparisonPanel(core);
   loss=gl.getExtension("WEBGL_lose_context");
   $("apply").onclick=()=>apply([$("target").value]);
   $("burst").onclick=()=>apply(["compact","full","accent"]);
   $("cancel").onclick=()=>{
+    if(panel.busy){panel.cancel();return;}
     queue.cancel();controls();
     status("已取消，保留原图集。可重新应用。");
   };
@@ -153,7 +163,7 @@ async function boot(){
     }
   };
   field.addEventListener("webglcontextlost",e=>{
-    e.preventDefault();interrupted=true;queue.contextLost();controls();
+    e.preventDefault();interrupted=true;queue.contextLost();panel.lost();controls();
     status("等待 WebGL 恢复，未完成的更新已取消。");
     $("verified").textContent="上下文不可用";
     if(drill){drill=false;setTimeout(()=>{if(gl.isContextLost())loss.restoreContext();},250);}

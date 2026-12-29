@@ -1,12 +1,18 @@
 # 来源
 
-AtlasPatch 的布局、PNG 适配、演示素材和测试在此项目中实现，项目源码使用 MIT 许可证。自由矩形切分与裁剪参考 MaxRects 的算法思路，实现由本项目编写。Jukka Jylänki 在上游 README 中声明 RectangleBinPack 代码归入公有领域。[RectangleBinPack](https://github.com/juj/RectangleBinPack)
+AtlasPatch 自行实现布局、PNG 适配和测试。项目原创代码使用 MIT 许可证。第三方组件和图像的许可分别列在下方。自由矩形切分与裁剪参考 MaxRects 的算法思路，实现由本项目编写。Jukka Jylänki 在上游 README 中声明 RectangleBinPack 代码归入公有领域。[RectangleBinPack](https://github.com/juj/RectangleBinPack)
 
 随包的 JavaScript 引擎由 MoonBit 编译器生成，含 MoonBit 标准库的代码。标准库的许可证和署名见 licenses 目录。Pillow 由使用者安装。命令行示例的像素素材由 examples/make_demo.py 生成。星港速递的飞船、晶体、空间站及背景在 examples/webgl/ 下用程序生成。
 
 Studio 与星港速递内附 pngjs 7.0.0、JSZip 3.10.1 的离线发行文件。依赖的版权及许可文本随附于 studio/vendor，HTML 构建也会嵌入这些文本及 MoonBit 标准库声明。
 
-Mooncakes 分发包包含 MoonBit 源码、公开接口、测试与包使用说明。0.8.1 的完整源码还包含上述命令行、Studio、星港速递、星港货栈和离线示例。Studio 的 pngjs.cjs 与 pngjs@7.0.0 发布的 browser.js 逐字节相同。其浏览器兼容组件与 Browserify 运行时代码的许可证随完整发行包提供，上游版本见 [pngjs 7.0.0 构建锁文件](https://github.com/pngjs/pngjs/blob/f1c25f943efa/yarn.lock)。[随包第三方许可证](https://github.com/Kleinrat/AtlasPatch/tree/main/studio/vendor)
+Mooncakes 分发包包含 MoonBit 源码、公开接口、测试与包使用说明。0.8.2 的完整源码还包含上述命令行、Studio、星港速递、星港货栈和离线示例。Studio 的 pngjs.cjs 与 pngjs@7.0.0 发布的 browser.js 逐字节相同。其浏览器兼容组件与 Browserify 运行时代码的许可证随完整发行包提供，上游版本见 [pngjs 7.0.0 构建锁文件](https://github.com/pngjs/pngjs/blob/f1c25f943efa/yarn.lock)。[随包第三方许可证](https://github.com/Kleinrat/AtlasPatch/tree/main/studio/vendor)
+
+pngjs 浏览器包中的 `get-intrinsic` 使用了改编自 [Lodash 4.17.15 的 `stringToPath`](https://github.com/lodash/lodash/blob/ddfd9b11a0126db2302cb70ec9973b66baec0975/dist/lodash.js#L6735-L6744) 的路径解析代码。[随附的 Lodash 许可原文](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.2/studio/vendor/lodash-LICENSE)保留了 OpenJS Foundation 和 Underscore.js 的版权与许可声明，并随 Studio 和星港速递嵌入离线 HTML。
+
+## 离线图标升级
+
+`examples/icons` 收录 Twemoji 12.1.5 和 14.0.2 的 PNG 图像，© 2019 Twitter, Inc and other contributors。原图及其衍生图页和补丁中的图像部分沿用 [CC BY 4.0](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.2/examples/icons/fixtures/LICENSE-GRAPHICS)。[素材来源与加工说明](https://github.com/Kleinrat/AtlasPatch/blob/v0.8.2/examples/icons/fixtures/ATTRIBUTION.md)列出上游提交与打包方式。Mooncakes 核心包不含这些图像。
 
 ## serve-index 基准图标
 

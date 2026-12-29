@@ -7,15 +7,20 @@ import {createKit} from "../src/atlas.mjs";
 import {validate_json,regions_json} from "../../cli/engine.mjs";
 const kit=createKit(PNG,Zip,validate_json,regions_json);
 const read=dir=>kit.readAtlas(async name=>new Uint8Array(await fs.readFile(path.join(dir,name))));
+async function stagingDirectory(destination) {
+  const parent=path.dirname(path.resolve(destination));
+  await fs.mkdir(parent,{recursive:true});
+  return fs.mkdtemp(path.join(parent,".atlaspatch-"));
+}
 async function saveNew(filename,bytes){
-  const temporary=await fs.mkdtemp(path.join(path.dirname(path.resolve(filename)),".atlaspatch-"));
+  const temporary=await stagingDirectory(filename);
   try{
     const src=path.join(temporary,"payload");await fs.writeFile(src,bytes);
     await fs.link(src,filename);
   }finally{await fs.rm(temporary,{recursive:true,force:true});}
 }
 async function saveDirectory(dir,atlas){
-  const parent=path.dirname(path.resolve(dir));const tmp=await fs.mkdtemp(path.join(parent,".atlaspatch-"));
+  const tmp=await stagingDirectory(dir);
   try{
     for(const [i,img] of atlas.images.entries())await fs.writeFile(path.join(tmp,"page-"+i+".png"),kit.encode(img));
     await fs.writeFile(path.join(tmp,"atlas.json"),JSON.stringify({format:"atlaspatch/1",layout:atlas.layout},null,2));

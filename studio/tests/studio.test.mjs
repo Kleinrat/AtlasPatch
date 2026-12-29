@@ -153,6 +153,54 @@ test("built offline UI: all scenes, policies, patch replay, imports, errors, exp
   await get("verify").click();assert.match(get("message").textContent,/校验通过/);
 });
 
+for(const name of ["patch.json","p0-0.png"]){
+  test("offline Studio rejects duplicate ZIP member "+name+" and keeps the previous replay",async()=>{
+    const {get,downloads}=await openStudio();
+    async function save(id,file){
+      assert.equal(get(id).disabled,false);
+      downloads.delete(file);
+      await get(id).click();
+      return Buffer.from(await downloads.get(file).arrayBuffer());
+    }
+    const send=bytes=>get("patchFile").onchange({target:{value:"selected",files:[
+      {name:"update.atpatch",arrayBuffer:async()=>Uint8Array.from(bytes).buffer}
+    ]}});
+    const patch=await save("savePatch","update.atpatch");
+    const expected=await save("saveTarget","target-atlas.zip");
+    // JSZip keys entries by name. Rename an equal-length alias in both headers
+    // after writing so both entries have valid CRCs and identical contents.
+    const zip=await Zip.loadAsync(patch),alias="~"+name.slice(1);
+    zip.file(alias,await zip.file(name).async("uint8array"));
+    const duplicate=await zip.generateAsync({type:"nodebuffer"});
+    const local=duplicate.indexOf(alias),central=duplicate.lastIndexOf(alias);
+    assert.ok(local>=0&&central>local);
+    duplicate.write(name,local);duplicate.write(name,central);
+
+    // Same base, different target. Accepting either copy would replace the replay.
+    await get("scenarios").children.find(b=>b.dataset.key==="theme").click();
+    await get("verify").click();
+    const previous=await save("saveReplay","replayed-atlas.zip");
+    assert.notDeepEqual(previous,expected);
+    await send(duplicate);
+    assert.match(get("message").textContent,/重复|重名/);
+    assert.equal(get("sourceTag").textContent,"内置样例");
+    assert.deepEqual(await save("saveTarget","target-atlas.zip"),previous);
+    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),previous);
+    assert.equal(get("patchFile").disabled,false);
+    const single=await Zip.loadAsync(patch);
+    const payload=await single.file(name).async("uint8array");
+    single.remove(name);
+    single.file((name==="patch.json"?"./":"dir/../")+name,payload,{createFolders:false});
+    await send(await single.generateAsync({type:"nodebuffer"}));
+    assert.match(get("message").textContent,/成员路径不规范/);
+    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),previous);
+    assert.equal(get("patchFile").disabled,false);
+    await send(patch);
+    assert.match(get("message").textContent,/成功回放/);
+    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),expected);
+  });
+}
+
 test("a cross-page replacement names the old-slot strategy in the visible report",async()=>{
   const {get}=await openStudio();
   const feed=(id,files)=>get(id).onchange({target:{files,value:"selected"}});

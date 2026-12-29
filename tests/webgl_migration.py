@@ -11,7 +11,7 @@ import tempfile
 import threading
 
 
-def run(binary, artifact, fixture=None):
+def run(binary, artifact, fixture=None, *, modules=None):
     if fixture is None:
         fixture = Path(__file__).with_suffix(".html").read_bytes()
     document = artifact.read_bytes()
@@ -34,6 +34,8 @@ def run(binary, artifact, fixture=None):
                 self.reply(fixture)
             elif self.path == "/migration.html":
                 self.reply(document)
+            elif modules and self.path in modules:
+                self.reply(modules[self.path], "text/javascript;charset=utf-8")
             elif self.path == "/hold":
                 done.wait(70)
                 self.reply(b"", "image/png")

@@ -42,6 +42,7 @@ fn main {
   let mut last : @adapter.Snapshot? = None
   let mut view : @adapter.View? = None
   let mut private_view : @adapter.View? = None
+  let mut reuse_view : @adapter.View? = None
   let mut serial = 10000
   for index, event in events {
     for id in event.removed {
@@ -139,8 +140,34 @@ fn main {
       abort("unstable repeated refresh")
     }
     private_view = Some(persistent)
+    // A separate renderer carries its own committed coordinates across all
+    // upgrades, including the simulated rollback. One grid decision per view.
+    let reuse = match reuse_view {
+      None => @adapter.View::new(current).unwrap()
+      Some(v) => v
+    }
+    let base = reuse.revision()
+    let (_, proposal) = reuse.plan_grid(
+      base, current, cell_width=24, cell_height=24, move_budget=128,
+      max_moved_area=73728L, fresh_ids=fresh,
+    ).unwrap()
+    let adjusted = reuse.prefer_reuse(
+      base, proposal, max_bytes=65536, max_calls=24,
+    ).unwrap()
+    let previous_handles = event.removed.map(id => reuse.lookup(id).unwrap())
+    let receipt = reuse.update(
+      base, adjusted, max_bytes=65536, max_calls=24,
+    ).unwrap()
+    if !receipt.committed ||
+      previous_handles.any(h => reuse.resolve(h) is Some(_)) ||
+      event.added.any(item => reuse.lookup(item.name) is None) {
+      abort("identity mismatch after reassignment")
+    }
+    reuse_view = Some(reuse)
     let report : Json = {
       "grid": geometry(batch),
+      "reuse": geometry(adjusted),
+      "reuseTransfer": @json.to_json(receipt),
       "survivorMoves": @json.to_json(change.moves),
       "invalidated": @json.to_json(change.logical_changes),
       "gridTransfer": @json.to_json(updated),

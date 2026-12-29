@@ -70,11 +70,66 @@ struct Report: Encodable {
 enum Fault: String { case cancel, corrupt }
 enum Rejection: Error { case cancelled(Data), mismatchedPixels(Data) }
 
+// A linear texture is a view. Count its backing allocation exactly once.
+func textureBytes(_ texture: MTLTexture) -> Int {
+    texture.buffer?.allocatedSize ?? texture.allocatedSize
+}
+
+// A serial host can reuse the resources retired by exactly one successful
+// frame. Nothing in this pool aliases live or crosses a trial boundary.
+final class TransferPool {
+    private var pages: [MTLTexture] = []
+    private var upload: MTLBuffer?
+    private(set) var recycledPageBytes = 0, recycledUploadBytes = 0
+
+    static func configured() throws -> TransferPool? {
+        switch ProcessInfo.processInfo.environment["ATLASPATCH_METAL_POOL"] ?? "0" {
+        case "1": return TransferPool()
+        case "0": return nil
+        default: throw Failure("Expected ATLASPATCH_METAL_POOL=0 or 1")
+        }
+    }
+
+    // Drop all excess capacity before allocating either kind of resource.
+    func prepare(_ plan: Plan, uploadBytes: Int) {
+        let fresh = plan.pages.reduce(0) { $0 + ($1.reuse < 0 ? 1 : 0) }
+        if pages.count > fresh { pages.removeLast(pages.count - fresh) }
+        if upload?.length != uploadBytes { upload = nil }
+        recycledPageBytes = pages.reduce(0) { $0 + textureBytes($1) }
+        recycledUploadBytes = upload?.allocatedSize ?? 0
+    }
+
+    func takePage() -> MTLTexture? { pages.popLast() }
+    func takeUpload() -> MTLBuffer? {
+        defer { upload = nil }
+        return upload
+    }
+
+    // Call only after wait, successful pixel verification and acceptance.
+    func retire(_ old: Version, keeping next: Version, upload: MTLBuffer?) {
+        var seen = Set(next.textures.map { ObjectIdentifier($0) })
+        pages = old.textures.filter { seen.insert(ObjectIdentifier($0)).inserted }
+        self.upload = upload
+    }
+}
+
 struct MetalHost {
     let device: MTLDevice
     let queue: MTLCommandQueue
     let width, height: Int
     var pageBytes: Int { width * height * 4 }
+    var direct = false
+
+    // Only the benchmark opts into CPU-visible RGBA8 pages on unified memory.
+    // The standalone replay deliberately remains an independent private-texture path.
+    func makeTexture(_ desc: MTLTextureDescriptor) throws -> MTLTexture {
+        if !direct { return try require(device.makeTexture(descriptor: desc), "Texture allocation") }
+        desc.storageMode = .shared
+        let buffer = try require(device.makeBuffer(length: pageBytes, options: .storageModeShared),
+                                 "Missing shared texture storage")
+        return try require(buffer.makeTexture(descriptor: desc, offset: 0, bytesPerRow: width * 4),
+                           "Cannot make linear texture")
+    }
 
     func command() throws -> MTLCommandBuffer {
         try require(queue.makeCommandBuffer(), "Cannot create command buffer")
@@ -103,21 +158,29 @@ struct MetalHost {
         return Data(bytes: buf.contents(), count: n)
     }
 
-    func apply(_ plan: Plan, to live: inout Version, ids: [Int], target: Data,
-               fault: Fault? = nil, counts: inout Counts) throws {
+    func encode(_ plan: Plan, from live: Version, ids: [Int], target: Data?,
+                pool: TransferPool? = nil, receive: ((UnsafeMutableRawBufferPointer) throws -> Void)? = nil,
+                parallel: MTLComputePipelineState? = nil, fault: Fault? = nil, counts: inout Counts) throws -> (MTLCommandBuffer, Version, MTLBuffer?) {
+        let steps = plan.steps.prefix(fault == .cancel ? 1 : plan.steps.count)
+        let size = steps.reduce(0) { $0 + ($1.kind == "upload" ? $1.w * $1.h * 4 : 0) }
+        guard size <= ids.count * pageBytes, (target == nil) == (receive != nil) else {
+            throw Failure("Invalid upload source or length")
+        }
+        pool?.prepare(plan, uploadBytes: size)
         let cmd = try command()
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm,
             width: width, height: height, mipmapped: false)
         desc.storageMode = .private
         desc.usage = [.renderTarget, .shaderRead]
         var next = Version(ids: ids)
+        next.textures.reserveCapacity(plan.pages.count)
         for p in plan.pages {
             if p.reuse >= 0 {
                 next.textures.append(live.textures[p.reuse])
                 counts.reusedPages += 1
                 continue
             }
-            let texture = try require(device.makeTexture(descriptor: desc), "Texture allocation")
+            let texture = try pool?.takePage() ?? makeTexture(desc)
             next.textures.append(texture)
             counts.stagingBytes += pageBytes
             // The producer proves full, non-overlapping coverage. Cancellation
@@ -136,29 +199,53 @@ struct MetalHost {
 
         // Commit real partial work before testing cancellation. The upload buffer
         // contains only tightly packed rows of rectangles the GPU will consume.
-        let steps = plan.steps.prefix(fault == .cancel ? 1 : plan.steps.count)
-        let size = steps.reduce(0) { $0 + ($1.kind == "upload" ? $1.w * $1.h * 4 : 0) }
-        let uploads = size == 0 ? nil : device.makeBuffer(length: size, options: .storageModeShared)
+        if steps.isEmpty && fault == nil { return (cmd, next, nil) }
+        let uploads = size == 0 ? nil : (pool?.takeUpload() ?? device.makeBuffer(length: size, options: .storageModeShared))
         guard size == 0 || uploads != nil else { throw Failure("Upload allocation") }
+        if let receive, let uploads {
+            try receive(UnsafeMutableRawBufferPointer(start: uploads.contents(), count: size))
+        }
+#if BENCHMARK
+        if let parallel, direct, target == nil, fault == nil {
+            try transferRectangles(plan, from: live, to: next, uploads: uploads,
+                                   counts: &counts, pipeline: parallel, command: cmd)
+            return (cmd, next, uploads)
+        }
+#endif
         let blit = try require(cmd.makeBlitCommandEncoder(), "Migration encoder")
         for s in steps {
             let extent = MTLSize(width: s.w, height: s.h, depth: 1)
             let dest = MTLOrigin(x: s.x, y: s.y, z: 0)
             let bytes = s.w * s.h * 4
             if s.kind == "copy" {
-                blit.copy(from: live.textures[s.source], sourceSlice: 0, sourceLevel: 0,
-                    sourceOrigin: MTLOrigin(x: s.sx, y: s.sy, z: 0), sourceSize: extent,
-                    to: next.textures[s.page], destinationSlice: 0, destinationLevel: 0, destinationOrigin: dest)
+                // The direct texture views a dedicated, tightly packed buffer at
+                // offset zero. Write the rectangle there with one GPU blit. The
+                // draw below reads the same storage through its texture view.
+                if direct, let destBuffer = next.textures[s.page].buffer {
+                    blit.copy(from: live.textures[s.source], sourceSlice: 0, sourceLevel: 0,
+                        sourceOrigin: MTLOrigin(x: s.sx, y: s.sy, z: 0), sourceSize: extent,
+                        to: destBuffer, destinationOffset: (s.y * width + s.x) * 4,
+                        destinationBytesPerRow: width * 4, destinationBytesPerImage: 0)
+                } else {
+                    blit.copy(from: live.textures[s.source], sourceSlice: 0, sourceLevel: 0,
+                        sourceOrigin: MTLOrigin(x: s.sx, y: s.sy, z: 0), sourceSize: extent,
+                        to: next.textures[s.page], destinationSlice: 0, destinationLevel: 0, destinationOrigin: dest)
+                }
                 counts.copyCalls += 1
                 counts.copyBytes += bytes
                 if live.ids[s.source] != ids[s.page] { counts.crossPageBytes += bytes }
             } else {
                 let buffer = try require(uploads, "Missing upload buffer")
                 let offset = counts.uploadBytes
-                target.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
-                    for row in 0..<s.h {
-                        let at = s.page * pageBytes + ((s.y + row) * width + s.x) * 4
-                        memcpy(buffer.contents() + offset + row * s.w * 4, src.baseAddress! + at, s.w * 4)
+                target?.withUnsafeBytes { (src: UnsafeRawBufferPointer) in
+                    let dst = buffer.contents() + offset
+                    let start = src.baseAddress! + s.page * pageBytes + (s.y * width + s.x) * 4
+                    if s.w == width && s.x == 0 {
+                        memcpy(dst, start, bytes)
+                    } else {
+                        for row in 0..<s.h {
+                            memcpy(dst + row * s.w * 4, start + row * width * 4, s.w * 4)
+                        }
                     }
                 }
                 blit.copy(from: buffer, sourceOffset: offset, sourceBytesPerRow: s.w * 4,
@@ -173,10 +260,18 @@ struct MetalHost {
             let byte = try require(uploads, "No upload for fault injection").contents()
             byte.storeBytes(of: byte.load(as: UInt8.self) ^ 1, as: UInt8.self)
         }
+        return (cmd, next, uploads)
+    }
+
+    func apply(_ plan: Plan, to live: inout Version, ids: [Int], target: Data,
+               pool: TransferPool? = nil, fault: Fault? = nil, counts: inout Counts) throws {
+        let (cmd, next, upload) = try encode(plan, from: live, ids: ids, target: target,
+                                        pool: pool, fault: fault, counts: &counts)
         if counts.stagingBytes > 0 { try finish(cmd) }
         let observed = try read(next, &counts)
         if fault == .cancel { throw Rejection.cancelled(observed) }
         guard observed == target else { throw Rejection.mismatchedPixels(observed) }
+        pool?.retire(live, keeping: next, upload: upload)
         live = next
     }
 
@@ -211,6 +306,7 @@ func replay() throws {
                          width: trial.width, height: trial.height)
     var report = Report(device: device.name, os: ProcessInfo.processInfo.operatingSystemVersionString)
     for method in ["whole", "noCopy", "migrate"] {
+        let pool = try TransferPool.configured()
         var live = Version(), previous = Data()
         for (i, frame) in trial.frames.enumerated() {
             let target = try Data(contentsOf: URL(fileURLWithPath: "\(i).rgba"))
@@ -220,7 +316,7 @@ func replay() throws {
                 var counts = Counts()
                 do {
                     try host.apply(plan, to: &live, ids: frame.ids, target: target,
-                                   fault: fault, counts: &counts)
+                                   pool: pool, fault: fault, counts: &counts)
                     throw Failure("Invalid candidate was accepted")
                 } catch Rejection.cancelled(let bytes) where fault == .cancel {
                     try host.checkFault(fault, plan, bytes, target)
@@ -234,7 +330,7 @@ func replay() throws {
             }
             var counts = Counts()
             try host.apply(plan, to: &live, ids: frame.ids, target: target,
-                           counts: &counts)
+                           pool: pool, counts: &counts)
             previous = target
             report.completed.append(Observation(frame: frame.name, method: method, counts: counts))
         }
@@ -245,10 +341,13 @@ func replay() throws {
 }
 
 do {
-    if CommandLine.arguments[1] == "raster" {
+    switch CommandLine.arguments[1] {
+    case "raster":
         try raster(CommandLine.arguments[2], side: Int(CommandLine.arguments[3])!)
-    } else {
-        try replay()
+#if BENCHMARK
+    case "benchmark": try benchmark()
+#endif
+    default: try replay()
     }
 } catch {
     FileHandle.standardError.write(Data("Metal migration: \(error)\n".utf8))

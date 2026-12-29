@@ -17,6 +17,7 @@ node "$tools/render.mjs" "$work" "${ATLASPATCH_SHARP_DIR:-$root/examples/git-boa
 python3 "$tools/prepare.py" "$root" "$work"
 cd "$work"
 for backend in js native; do
+  moon test consumer --target "$backend" --deny-warn
   moon run consumer/cmd --target "$backend" --release --deny-warn > "$backend.ndjson"
 done
 node "$tools/audit.mjs" "$work" "$root/cli/engine.mjs" "$work/continuous.json"

@@ -1,0 +1,15 @@
+import {
+  "example/atlasdamage" @damage,
+  "example/atlas-interop" @adapter,
+  "Kleinrat/atlaspatch/src/atlas" @ap,
+  "mizchi/atlas" @host,
+  "moonbitstack/moongfx" @gfx,
+  "moonbitstack/moongfx/soft",
+  "moonbitstack/moonimage/raster",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/json",
+  "moonbitlang/core/bench",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")

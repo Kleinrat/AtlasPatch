@@ -134,6 +134,8 @@ def run(output):
         results = []
         for target in ("js", "native"):
             print("Running", target, flush=True)
+            subprocess.run(["moon", "test", "consumer", "--target", target, "--deny-warn"],
+                           cwd=work, check=True)
             results.append(subprocess.check_output(
                 ["moon", "run", "consumer/cmd", "--target", target, "--release"], cwd=work))
         assert results[0] == results[1], "JS and native output differ"

@@ -1,4 +1,5 @@
 """Read and write AtlasPatch Studio v1 delta archives, one page at a time."""
+from binascii import crc32
 from contextlib import ExitStack
 import hashlib
 from io import BytesIO
@@ -230,13 +231,83 @@ def patch_pages(records, layout):
     return pages
 
 
+def _patch_member_key(name):
+    """Match JSZip's slash resolution for collision checks only, never for reads."""
+    if "/" not in name and name not in (".", ".."):
+        return name
+    parts = name.split("/")
+    path = []
+    for index, part in enumerate(parts):
+        if part == "." or (not part and 0 < index < len(parts) - 1):
+            continue
+        if part == "..":
+            if path:
+                path.pop()
+        else:
+            path.append(part)
+    return "/".join(path)
+
+
+def _check_member_path(name):
+    # A directory can have one trailing slash. Do not fold case or Unicode.
+    if ("\0" in name or "\\" in name or re.match(r"[A-Za-z]:", name)
+            or any(p in ("", ".", "..") for p in name.removesuffix("/").split("/"))):
+        raise ValueError("noncanonical patch entry")
+
+
+def _check_member_names(archive):
+    # zipfile versions differ on Unicode Path (0x7075). Validate both spellings
+    # without allowing an attachment to become a manifest or a tile by alias.
+    raw_seen, decoded_seen, keys = set(), set(), set()
+    for info in archive.infolist():
+        name = decoded = info.orig_filename
+        _check_member_path(name)
+        raw = name.encode("utf-8" if info.flag_bits & 0x800 else "cp437")
+        # zipfile checks local names on read, but unused attachments are never read.
+        archive.fp.seek(info.header_offset)
+        header = archive.fp.read(30)
+        length = int.from_bytes(header[26:28], "little")
+        if (len(header) != 30 or header[:4] != b"PK\x03\x04" or length != len(raw)
+                or archive.fp.read(length) != raw):
+            raise ValueError("inconsistent ZIP member name")
+        extra = info.extra
+        pos = 0
+        while pos + 4 <= len(extra):
+            tag = extra[pos:pos+2]
+            size = int.from_bytes(extra[pos+2:pos+4], "little")
+            pos += 4
+            if tag == b"up":  # 0x7075, little endian
+                field = extra[pos:pos+size]
+                if len(field) < 5:
+                    raise ValueError("invalid ZIP Unicode path")
+                if field[0] == 1 and int.from_bytes(field[1:5], "little") == crc32(raw):
+                    decoded = field[5:].decode("utf-8")
+                    _check_member_path(decoded)
+                    if name != decoded and any(re.fullmatch(r"patch\.json|p[0-9]+-[0-9]+\.png", v)
+                                               for v in (name, decoded)):
+                        raise ValueError("ambiguous patch entry")
+            pos += size
+        # JSZip also adds a slash when directory attributes are set.
+        directory = (info.external_attr & 16 or
+                     (info.create_system == 3 and (info.external_attr >> 16) & 0o40000))
+        if directory and re.fullmatch(r"patch\.json|p[0-9]+-[0-9]+\.png", decoded):
+            raise ValueError("patch file marked as directory")
+        key = decoded + "/" if directory and not decoded.endswith("/") else decoded
+        if name in raw_seen or decoded in decoded_seen or key in keys:
+            raise ValueError("duplicate patch entry")
+        raw_seen.add(name)
+        decoded_seen.add(decoded)
+        keys.add(key)
+
+
 def apply_patch(old_dir, patch, dest):
     old = load_manifest(old_dir)
     try:
         with ZipFile(patch) as archive:
             names = archive.namelist()
-            if len(set(names)) != len(names):
+            if len({_patch_member_key(name) for name in names}) != len(names):
                 raise ValueError("duplicate patch entry")
+            _check_member_names(archive)
             meta = decode_json(archive.read("patch.json"))
             if not isinstance(meta, dict) or meta.get("format") != FORMAT:
                 raise ValueError("unsupported patch format")

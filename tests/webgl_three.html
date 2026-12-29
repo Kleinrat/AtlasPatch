@@ -1,0 +1,146 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AtlasPatch × Three.js</title>
+<script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
+<img hidden src="/hold" alt="">
+<script type="module">
+const report = { runs: [] };
+const check = (ok, message) => { if (!ok) throw Error(message); };
+try {
+  const [THREE, core, {createThreeAtlas}, {cargoCatalog}] = await Promise.all([
+    import("three"), import("/cli/engine.mjs"), import("/examples/three/atlas.mjs"),
+    import("/examples/webgl/migration-scene.mjs")
+  ]);
+  const renderer = new THREE.WebGLRenderer({alpha:true, antialias:false});
+  const gl = renderer.getContext();
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  report.renderer = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
+  report.three = THREE.REVISION;
+  check(THREE.REVISION === "185", "use locked three version");
+  const catalog = cargoCatalog(core);
+  const atlas = createThreeAtlas(renderer, core);
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(0,64,64,0,0.1,10);
+  camera.position.z = 1;
+  const screen = new THREE.WebGLRenderTarget(64,64,{depthBuffer:false});
+  renderer.setRenderTarget(screen);
+  renderer.clear();
+  const geometry = new THREE.PlaneGeometry(8,8);
+  const sprites = new Map();
+  // Count GL calls independently. Exclude initial framebuffer allocation and readback.
+  let writes, copies, definitions;
+  const reset = () => { writes = copies = definitions = 0; };
+  for (const key of ["texImage2D","texSubImage2D","copyTexSubImage2D"]) {
+    const original = gl[key].bind(gl);
+    gl[key] = (...args) => {
+      if (key === "texImage2D") definitions++;
+      else if (key === "texSubImage2D") writes += args[4]*args[5]*4;
+      else copies += args[6]*args[7]*4;
+      return original(...args);
+    };
+  }
+  function draw(target) {
+    const visible = new Set(target.layout.placements.map(p => p.id));
+    for (const [id,mesh] of sprites) mesh.visible = visible.has(id);
+    const expected = new Uint8Array(64*64*4);
+    for (const p of target.layout.placements) {
+      const key = Number(p.id.slice(1)), x = key%8*8, y = Math.floor(key/8)*8;
+      const tex = atlas.texture(p.id);
+      check(tex?.isExternalTexture && gl.isTexture(tex.sourceTexture), "missing "+p.id);
+      if (!sprites.has(p.id)) {
+        const mat = new THREE.MeshBasicMaterial({map:tex, transparent:true, blending:THREE.NoBlending});
+        const mesh = new THREE.Mesh(geometry, mat);
+        mesh.position.set(x+4,64-y-4,0);
+        scene.add(mesh);
+        sprites.set(p.id,mesh);
+      } else if (sprites.get(p.id).material.map !== tex) {
+        check(sprites.get(p.id).material.map.sourceTexture === null, "stale view");
+        sprites.get(p.id).material.map = tex;
+      }
+      for (let row=0;row<8;row++) {
+        const start=((p.y+row)*target.layout.width+p.x)*4;
+        expected.set(target.images[p.page].data.subarray(start,start+32),((63-y-row)*64+x)*4);
+      }
+    }
+    const before = [writes,copies,definitions];
+    renderer.render(scene,camera);
+    const actual = new Uint8Array(expected.length);
+    renderer.readRenderTargetPixels(screen,0,0,64,64,actual);
+    const diff=actual.findIndex((v,i)=>v!==expected[i]);
+    check(diff===-1,"frame mismatch at "+diff+" : "+actual[diff]+" vs "+expected[diff]);
+    check(before[0]===writes&&before[1]===copies&&before[2]===definitions,"material re-uploaded a page");
+    check(gl.getError()===gl.NO_ERROR,"GL error");
+    return renderer.info.render.calls;
+  }
+  async function install(name, target, upload, copy) {
+    reset();
+    const tx=await atlas.begin(target, {frameBytes:1024,frameCalls:4});
+    let step;
+    do { step=tx.advance(); } while(!step.done);
+    const calls=draw(target);
+    check(writes===upload&&copies===copy&&definitions===0,
+          name+" actual upload/copy/definitions "+[writes,copies,definitions]);
+    check(step.total.copy===copies&&step.total.upload===writes,"plan differs from GL");
+    report.runs.push({name,draws:calls,upload:writes,copy:copies,read:step.total.read,
+                      staging:tx.stagingBytes,frames:step.total.frames});
+  }
+  await install("full",catalog.full,16384,0);
+  const first=atlas.texture("C00"), removed=atlas.texture("C01"), original=first.sourceTexture;
+  const generation=atlas.current.generation;
+  const tx=await atlas.begin(catalog.compact,{frameBytes:512});
+  check(!tx.advance().done,"need a partial transaction");
+  draw(catalog.full);
+  tx.cancel();
+  let rejected=false;
+  try { await atlas.begin(catalog.compact,{maxStagingBytes:8191}); }
+  catch(e) { rejected=String(e).includes("max_staging_bytes"); }
+  check(rejected&&atlas.current.generation===generation&&gl.isTexture(original),"rollback");
+  draw(catalog.full);
+  await install("compact",catalog.compact,0,8192);
+  check(first===atlas.texture("C00")&&!gl.isTexture(original),"relocated retained material");
+  check(!atlas.texture("C01")&&removed.sourceTexture===null,"removed view");
+  await install("accent",catalog.accent,256,3840);
+  await install("repeat",catalog.accent,0,0);
+  // 32 new, one repainted, 31 unchanged. Each tile is 8 x 8 RGBA8.
+  await install("full-again",catalog.full,33*256,31*256);
+  check(first===atlas.texture("C00"),"material view replaced");
+  const loss = gl.getExtension("WEBGL_lose_context");
+  check(loss,"context-loss extension required");
+  function once(name) {
+    return new Promise((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(Error("timeout "+name)),5000);
+      renderer.domElement.addEventListener(name,event=>{
+        if (name==="webglcontextlost") event.preventDefault();
+        clearTimeout(timeout);
+        resolve();
+      },{once:true});
+    });
+  }
+  const lost = once("webglcontextlost");
+  loss.loseContext();
+  await lost;
+  atlas.contextLost();
+  check(!atlas.texture("C00")&&!first.sourceTexture,"exposed a lost handle");
+  const restored = once("webglcontextrestored");
+  await new Promise(resolve=>setTimeout(resolve,100));
+  loss.restoreContext();
+  await restored;
+  renderer.setRenderTarget(screen);
+  renderer.clear();
+  reset();
+  const recovery = await atlas.restore();
+  while (!recovery.advance().done) {}
+  check(writes===16384&&copies===0&&atlas.texture("C00")===first,"restore");
+  report.restoredDraws = draw(catalog.full);
+  atlas.dispose();
+  check(first.sourceTexture===null&&!atlas.texture("C00"),"disposed view");
+  for (const mesh of sprites.values()) mesh.material.dispose();
+  geometry.dispose();
+  screen.dispose();
+  renderer.dispose();
+  report.ok=true;
+} catch(e) {
+  report.error = e.stack || String(e);
+}
+await fetch("/result",{method:"POST",body:JSON.stringify(report)});
+</script>

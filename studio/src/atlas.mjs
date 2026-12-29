@@ -279,8 +279,103 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     const bytes=await zip.generateAsync({type:"uint8array",compression:"STORE"});
     return {bytes,meta,summaries,changedPixels,copiedPixels,items:difference(base,target)};
   }
+  // The ZIP default for unflagged names is CP437. Decoding these as UTF-8
+  // can collapse two different attachments onto the same replacement character.
+  const cp437="ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u00a0";
+  function legacyName(bytes){
+    let s="";
+    for(const b of bytes)s+=b<128?String.fromCharCode(b):cp437[b-128];
+    return s;
+  }
+  function checkMemberPath(name){
+    const path=name.endsWith("/")?name.slice(0,-1):name;
+    assert(!/[\\\0]/.test(name)&&!/^[A-Za-z]:/.test(name)&&
+      path.split("/").every(p=>p&&p!=="."&&p!==".."),"补丁 ZIP 成员路径不规范");
+  }
+  // JSZip skips the central filename and resolves dot segments before insertion.
+  // Compare only the name records in directory order. JSZip still owns payloads,
+  // data descriptors, decompression and CRC validation.
+  function checkMemberNames(bytes,inserted){
+    const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true);
+    const u64=i=>u32(i)+u32(i+4)*4294967296;
+    const valid=ok=>assert(ok,"补丁 ZIP 成员名称记录不一致");
+    const utf=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+    let end=bytes.length-22;
+    const lower=Math.max(0,end-65535);
+    while(end>=lower&&(u32(end)!==0x06054b50||end+22+u16(end+20)!==bytes.length))end--;
+    valid(end>=lower);
+    let size=u32(end+12),offset=u32(end+16);
+    const large=size===0xffffffff||offset===0xffffffff||u16(end+10)===0xffff;
+    if(large&&end>=20&&u32(end-20)===0x07064b50){
+      end=u64(end-12);
+      valid(u32(end)===0x06064b50);
+      size=u64(end+40);offset=u64(end+48);
+    }
+    let pos=end-size;
+    const prefix=pos-offset,seen=new Set(),effective=new Set(),keys=new Set();
+    const required=name=>/^(patch\.json|p[0-9]+-[0-9]+\.png)$/.test(name);
+    for(const key of inserted){
+      valid(pos+46<=end&&u32(pos)===0x02014b50);
+      const length=u16(pos+28),start=pos+46,after=start+length+u16(pos+30);
+      valid(after<=end);
+      const raw=bytes.subarray(start,start+length);
+      const name=u16(pos+8)&0x800?utf.decode(raw):legacyName(raw);
+      checkMemberPath(name);
+      let local=u32(pos+42),decoded=name;
+      for(let p=start+length;p+4<=after;){
+        const type=u16(p),n=u16(p+2);p+=4;
+        valid(p+n<=after);
+        if(type===1&&local===0xffffffff){
+          const q=p+(u32(pos+24)===0xffffffff?8:0)+(u32(pos+20)===0xffffffff?8:0);
+          valid(q+8<=p+n);local=u64(q);
+        }
+        if(type===0x7075){
+          valid(n>=5);
+          let crc=-1;
+          for(const b of raw){
+            crc^=b;
+            for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);
+          }
+          if(bytes[p]===1&&u32(p+1)===(~crc>>>0)){
+            decoded=utf.decode(bytes.subarray(p+5,p+n));
+            checkMemberPath(decoded);
+            valid(decoded===name||(!required(name)&&!required(decoded)));
+          }
+        }
+        p+=n;
+      }
+      local+=prefix;
+      valid(local>=0&&local+30+length<=end-size&&u32(local)===0x04034b50);
+      valid(u16(local+26)===length&&raw.every((b,i)=>b===bytes[local+30+i]));
+      valid(key===name||key===decoded);
+      const attrs=u32(pos+38),isDir=(attrs&16)||(bytes[pos+5]===3&&(attrs&0x40000000));
+      valid(!isDir||!required(decoded));
+      const stored=isDir&&!decoded.endsWith("/")?decoded+"/":decoded;
+      assert(!seen.has(name)&&!effective.has(decoded)&&!keys.has(stored),"补丁中有重复的 ZIP 成员");
+      seen.add(name);effective.add(decoded);keys.add(stored);
+      pos=after+u16(pos+32);
+    }
+    valid(pos===end);
+  }
   async function openPatch(bytes){
-    const zip=await Zip.loadAsync(bytes,{checkCRC32:true});
+    // JSZip 3.10.1 overwrites duplicate names before zip.files is exposed.
+    // Guard insertions on this reader only. One-argument file(name) is a lookup.
+    bytes=await bytes;
+    if(typeof bytes?.arrayBuffer==="function")bytes=await bytes.arrayBuffer();
+    if(typeof bytes==="string")bytes=Uint8Array.from(bytes,c=>c.charCodeAt(0));
+    if(!(bytes instanceof Uint8Array))bytes=new Uint8Array(bytes);
+    const zip=new Zip(),file=zip.file,names=new Set();
+    zip.file=function(name,...args){
+      if(args.length){
+        assert(!names.has(name),"补丁中有重复的 ZIP 成员");
+        names.add(name);
+      }
+      return file.call(this,name,...args);
+    };
+    try{await zip.loadAsync(bytes,{checkCRC32:true,decodeFileName:legacyName});}
+    finally{delete zip.file;}
+    checkMemberNames(bytes,names);
     const mf=zip.file("patch.json");assert(mf,"补丁中缺少 patch.json");
     const meta=JSON.parse(await mf.async("string"));
     assert(meta.format===patchFormat && /^[a-f0-9]{64}$/.test(meta.base) && /^[a-f0-9]{64}$/.test(meta.target) && Array.isArray(meta.pages),"补丁头无效");

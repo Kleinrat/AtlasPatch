@@ -171,6 +171,66 @@ app.addEventListener("load",async()=>{
     assert(text("queue")==="3 次请求 · 替换 1 次 · 提交 1 次","only newest target resumed");
     assert(!equal(initial,await pixels())&&text("shift")===shift,"recovered artwork");
     report.queuedRecovery={lost,restored,upload:trace.upload,read:trace.read,outcome:text("queue")};
+    // The comparison runs in separate banks on the same GL context. Count the
+    // real sampler traffic independently of the numbers copied into the table.
+    const current=await pixels(),version=text("revision"),live=text("current");
+    const stateOfPanel=()=>$("compareStatus").dataset.state;
+    report.comparisons=[];
+    async function compare(budget,accent=false){
+      $("budget").value=String(budget);
+      $("scenario").value=accent?"accent":"compact";
+      $("scenario").dispatchEvent(new win.Event("change"));
+      assert(stateOfPanel()==="idle"&&!$("optimized").dataset.verified,"clear stale comparison");
+      reset("compare-"+budget+(accent?"-accent":""));
+      $("compare").click();
+      assert($("apply").disabled&&$("budget").disabled&&!$("stopCompare").hidden,"isolate panel");
+      await until(()=>stateOfPanel()!=="running","comparison");
+      assert(stateOfPanel()==="done",text("compareStatus"));
+      // Four source pages retain [1,1,15,15] items. Fixed order must move
+      // the rightmost 15, then 30. Free order moves one, then two.
+      const fixed=budget<15?4:budget<30?3:2,free=Math.max(2,4-budget);
+      const added=accent?256:0;
+      const rows=[
+        ["baseline",fixed,(4-fixed)*15,0,4096*fixed,4096*fixed],
+        ["optimized",free,4-free,8192-added,added,4096*free],
+        ["replay",free,0,0,0,0]
+      ];
+      for(const [id,pages,moves,copy,upload,staging] of rows){
+        const row=$(id).dataset;
+        assert(row.verified==="true",id+" not verified");
+        for(const [k,v] of Object.entries({pages,moves,copy,upload,staging,read:4096*pages})){
+          assert(Number(row[k])===v,id+" "+k+" "+row[k]+" expected "+v);
+        }
+      }
+      assert(trace.copy===8192-added&&trace.upload===16384+fixed*4096+added&&
+             trace.read===16384+4096*(fixed+2*free),"unaccounted GL traffic");
+      assert(trace.maxBytes<=1024&&trace.maxCalls<=4,"comparison frame limit");
+      assert(live===text("current")&&version===text("revision")&&shift===text("shift")&&
+             equal(current,await pixels()),"comparison changed live scene");
+      report.comparisons.push({...trace,budget,accent,fixed,free});
+    }
+    for(const budget of [0,1,2,15,30])await compare(budget);
+    await compare(2,true);
+    reset("stop-comparison");
+    $("compare").click();
+    await until(()=>trace.upload>16384,"baseline started");
+    $("stopCompare").click();
+    assert(stateOfPanel()==="cancelled"&&!$("apply").disabled&&!$("baseline").dataset.verified,
+           "stale result after cancellation");
+    reset("corrupt-comparison");
+    $("compare").click();
+    await until(()=>trace.upload>16384,"second baseline");
+    corrupt=true;
+    await until(()=>stateOfPanel()!=="running","bad readback");
+    assert(stateOfPanel()==="error"&&!$("baseline").dataset.verified&&
+           equal(current,await pixels()),"failed comparison leaked into live scene");
+    reset("lose-comparison");
+    $("compare").click();
+    await until(()=>trace.copy>0,"copy started");
+    $("lose").click();
+    await until(()=>lost===3&&restored===3&&!$("apply").disabled,"restore during comparison");
+    assert(stateOfPanel()==="cancelled"&&equal(current,await pixels()),"lost comparison");
+    report.comparisonRecovery={lost,restored,unchanged:true};
     $("pause").click();
     await until(()=>text("shift")!==shift,"resume");
     report.after={shift:text("shift"),generation:text("revision"),pages:text("current")};

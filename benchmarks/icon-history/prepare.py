@@ -15,13 +15,13 @@ shutil.copytree(package / "src/atlas", core / "src/atlas", dirs_exist_ok=True)
 adapter = work / "consumer"
 cmd = adapter / "cmd"
 cmd.mkdir(parents=True, exist_ok=True)
-for name in ["moon.pkg", "capture.mbt", "view.mbt"]:
+for name in ["moon.pkg", "capture.mbt", "view.mbt", "reuse.mbt", "reuse_wbtest.mbt"]:
     shutil.copyfile(package / "examples/interop/consumer" / name, adapter / name)
 (adapter / "moon.mod").write_text(
     """name = "example/atlas-interop"
-version = "0.8.1"
+version = "0.8.2"
 import {
-  "Kleinrat/atlaspatch@0.8.1",
+  "Kleinrat/atlaspatch@0.8.2",
   "mizchi/atlas@0.7.2",
   "moonbitlang/x@0.5.7",
 }

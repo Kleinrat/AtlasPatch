@@ -98,7 +98,7 @@ export function request(before, after, allow_copy = true) {
 }
 
 // Compare physical page images independently of the migration planner.
-function wholePages(before, after) {
+export function wholePages(before, after) {
   const steps = [];
   const pages = after.ids.map((id, page) => {
     const old = before?.ids.indexOf(id) ?? -1;
@@ -142,7 +142,11 @@ export function verify(before, after, plan, method) {
     assert.ok(bytes <= (method === "whole" ? pageBytes : stepLimit));
     let from;
     if (kind === "copy") {
-      assert.equal(method, "migrate");
+      if (method === "sameSlot") {
+        assert.equal(before.ids[source], after.ids[page]);
+        assert.equal(sx, x);
+        assert.equal(sy, y);
+      } else assert.equal(method, "migrate");
       assert.ok(source >= 0 && source < before.ids.length);
       copy += bytes;
       from = before.pixels;

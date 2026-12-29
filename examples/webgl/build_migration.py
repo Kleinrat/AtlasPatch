@@ -25,7 +25,7 @@ def main():
     if version is None:
         parser.error("Expected a semantic version in moon.mod")
     label = version[1] + (" · 本地候选" if args.candidate else "")
-    scripts = ["renderer.mjs", "migration.mjs", "migration-scene.mjs", "migration-app.mjs"]
+    scripts = ["renderer.mjs", "migration.mjs", "migration-scene.mjs", "migration-compare.mjs", "migration-app.mjs"]
     source = "\n".join((HERE / name).read_text("utf-8") for name in scripts)
     embedded = 'const EMBEDDED_ENGINE="' + base64.b64encode(engine).decode("ascii") + '";\n'
     notices = "\n".join(p.name + "\n" + p.read_text("utf-8")

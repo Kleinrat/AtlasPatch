@@ -14,6 +14,17 @@ import {checkFlight} from "../../examples/webgl/check-flight.mjs";
 import PNG from "../vendor/pngjs.cjs";
 import Zip from "../vendor/jszip.cjs";
 import {createKit} from "../src/atlas.mjs";
+test("both offline PNG readers retain the complete Lodash notice",()=>{
+  const read=name=>readFileSync(new URL("../"+name,import.meta.url),"utf8").replace(/\r\n/g,"\n");
+  const license=read("vendor/lodash-LICENSE");
+  assert.match(license,/OpenJS Foundation/);
+  assert.match(license,/Underscore/);
+  for(const page of ["Studio","Arcade"]){
+    const html=read("AtlasPatch-"+page+".html");
+    assert.ok(html.includes("lodash-LICENSE\n"+license),page);
+  }
+});
+
 const kit=createKit(PNG,Zip,core.validate_json,core.regions_json);
 const atlas=images=>kit.validated({width:images[0].width,height:images[0].height,pages:images.length,placements:[]},images);
 

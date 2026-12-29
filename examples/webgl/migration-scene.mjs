@@ -26,7 +26,7 @@ function bake(layout,page_ids,accent) {
   return {layout,page_ids,images};
 }
 
-export function cargoCatalog(core) {
+export function cargoCatalog(core,move_budget=2) {
   const placements=Array.from({length:64},(_,i)=>({
     id:"C"+String(i).padStart(2,"0"),page:i>>4,x:(i%4)*8,y:((i>>2)%4)*8,w:8,h:8
   }));
@@ -34,7 +34,7 @@ export function cargoCatalog(core) {
   const page_ids=[101,205,309,412];
   const sprites=placements.filter(({page},i)=>page<2?i%16===0:i%16<15)
     .map(({id,w,h})=>({id,w,h}));
-  const keep=sprites.map(s=>s.id),move_budget=2;
+  const keep=sprites.map(s=>s.id);
   const fixed=JSON.parse(core.layout_report_json(JSON.stringify({
     previous:before,width:before.width,height:before.height,sprites,move_budget
   })));
@@ -43,4 +43,35 @@ export function cargoCatalog(core) {
   const full=bake(before,page_ids),compact=bake(free.layout,free.page_ids);
   const accent=bake(free.layout,free.page_ids,keep[0]);
   return {full,compact,accent,keep,fixed,free,move_budget};
+}
+
+// Compare by physical page and by sprite ID. A dense page index may change
+// without moving a single texel. Compare transparent channels as well.
+export function cargoComparison(core,moveBudget,scenario) {
+  const {full,compact,accent,keep,fixed,free}=cargoCatalog(core,moveBudget);
+  const recolour=scenario==="accent"?keep[0]:undefined;
+  const source=recolour?bake(full.layout,full.page_ids,recolour):full;
+  const original=new Map(full.layout.placements.map(p=>[p.id,p]));
+  function verify(target,expectedMoves){
+    const remaining=new Set(keep);
+    const moved=[];
+    for(const p of target.layout.placements){
+      const old=original.get(p.id);
+      if(!remaining.delete(p.id)||p.w!==old.w||p.h!==old.h)throw new Error("货物清单不符");
+      if(full.page_ids[old.page]!==target.page_ids[p.page]||old.x!==p.x||old.y!==p.y)moved.push(p.id);
+      const before=source.images[old.page],after=target.images[p.page];
+      for(let y=0;y<p.h;y++){
+        const from=((old.y+y)*before.width+old.x)*4,to=((p.y+y)*after.width+p.x)*4;
+        for(let i=0;i<p.w*4;i++){
+          if(before.data[from+i]!==after.data[to+i])throw new Error("货物像素不符 "+p.id);
+        }
+      }
+    }
+    if(remaining.size||moved.length!==expectedMoves||moved.length>moveBudget)
+      throw new Error("清仓数量或搬动预算不符");
+    return {target,moved};
+  }
+  const baseline=verify(bake(fixed.layout,full.page_ids.slice(0,fixed.layout.pages),recolour),fixed.anchor_moves);
+  const optimized=verify(recolour?accent:compact,free.moves);
+  return {full,keep,baseline,optimized,replay:{target:optimized.target,moved:[]}};
 }
