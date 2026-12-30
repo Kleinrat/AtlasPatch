@@ -1,0 +1,80 @@
+<!DOCTYPE html><meta charset="utf-8">
+<img hidden src="/hold" alt="">
+<iframe id="editor" width="1280" height="950" src="/migration.html"></iframe>
+<script>
+const frame=document.getElementById("editor");
+frame.addEventListener("load",async()=>{
+  const w=frame.contentWindow,d=w.document,get=id=>d.getElementById(id);
+  const text=id=>get(id).textContent;
+  const tick=()=>new Promise(r=>w.requestAnimationFrame(r));
+  const wait=async check=>{
+    const start=performance.now();
+    while(!check()){
+      if(performance.now()-start>12500)throw Error("timeout "+text("state"));
+      await tick();
+    }
+  };
+  const assert=(ok,name)=>{if(!ok)throw Error(name);};
+  const state=()=>get("state").dataset.state;
+  const capture=()=>get("display").toDataURL();
+  const results={ok:false,checks:[]};
+  function check(ok,name){assert(ok,name);results.checks.push(name);}
+  const bytes=id=>Number(text(id).replace(/[^0-9]/g,""));
+  const click=id=>{assert(!get(id).disabled,"disabled "+id);get(id).click();};
+  const apply=async id=>{
+    const rev=text("rev");click(id);
+    await wait(()=>state()!=="busy");
+    assert(state()==="ok"&&rev!==text("rev"),"failed "+id+" "+text("state"));
+  };
+  try{
+    await wait(()=>!get("trim").disabled);
+    const first=capture();
+    check(text("mode")==="WebGL 2"&&bytes("upload")===262144,"four resident pages");
+    for(const width of [1250,360,768,1250]){
+      frame.width=width;await tick();await tick();
+      check(d.documentElement.scrollWidth<=w.innerWidth,"fits "+width);
+    }
+    await apply("trim");
+    check(first===capture()&&text("moves")==="1 / 2"&&bytes("upload")===0&&bytes("copy")===131072&&
+      get("texture").children.length===3,"retire one page and preserve all pixels");
+    await apply("repeat");
+    check(first===capture()&&["copy","upload","staging"].every(id=>bytes(id)===0),"idempotent replay");
+    const stable=text("rev");
+    click("broken");await wait(()=>state()==="error");
+    check(capture()===first&&text("rev")===stable&&text("state").includes("内容键与像素不符"),"reject corrupt content");
+    click("night");await wait(()=>text("state").includes("第 2 帧"));click("cancel");await tick();
+    check(text("rev")===stable&&first===capture(),"cancel after partial upload");
+    await apply("night");const night=capture();
+    check(night!==first&&bytes("upload")>0,"retry night");
+    await apply("undo");check(capture()===first,"undo");
+    await apply("redo");check(capture()===night,"redo");
+    const paint=()=>get("display").dispatchEvent(new w.KeyboardEvent("keydown",{key:" ",bubbles:true}));
+    paint();await wait(()=>state()!=="busy");
+    const edited=capture();
+    check(edited!==night&&["upload","read","copy","staging"].every(id=>bytes(id)===0),"paint without texture transfers");
+    get("tabs").children[3].click();get("tray").children[8].click();
+    paint();await wait(()=>state()!=="busy");
+    const fresh=capture();
+    check(fresh!==edited&&bytes("upload")===4096,"load previously retired whale");
+    if(!get("loss").disabled){
+      click("night");await wait(()=>text("state").includes("第 2 帧"));click("loss");
+      await wait(()=>text("state").includes("已恢复上次地图"));
+      check(fresh===capture(),"restore last committed map after context loss");
+      await apply("undo");check(edited===capture(),"preserve undo stack after recovery");
+      results.recovery=true;
+    }else results.recovery=false;
+    const old=capture(),rev=text("rev");
+    const transfer=new w.DataTransfer();
+    transfer.items.add(new w.File(["{}"],"bad.json",{type:"application/json"}));
+    get("file").files=transfer.files;
+    get("file").dispatchEvent(new w.Event("change"));
+    await wait(()=>state()==="error");
+    check(rev===text("rev")&&old===capture(),"reject bad project without writing");
+    await apply("reset");check(capture()===first,"reset after failed import");
+    click("reuse");await apply("trim");
+    check(first===capture()&&bytes("copy")===0&&bytes("upload")>0,"explicit upload fallback");
+    results.ok=true;
+  }catch(e){results.error=String(e);results.status=text("state");}
+  await fetch("/result",{method:"POST",body:JSON.stringify(results)});
+});
+</script>

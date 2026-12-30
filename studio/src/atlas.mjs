@@ -293,9 +293,9 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
       path.split("/").every(p=>p&&p!=="."&&p!==".."),"补丁 ZIP 成员路径不规范");
   }
   // JSZip skips the central filename and resolves dot segments before insertion.
-  // Compare only the name records in directory order. JSZip still owns payloads,
-  // data descriptors, decompression and CRC validation.
-  function checkMemberNames(bytes,inserted){
+  // JSZip checks the payload against the central CRC. Also compare the local
+  // name and CRC records, including descriptors from streaming ZIP writers.
+  function checkMemberHeaders(bytes,inserted){
     const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
     const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true);
     const u64=i=>u32(i)+u32(i+4)*4294967296;
@@ -322,13 +322,15 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
       const raw=bytes.subarray(start,start+length);
       const name=u16(pos+8)&0x800?utf.decode(raw):legacyName(raw);
       checkMemberPath(name);
-      let local=u32(pos+42),decoded=name;
+      let local=u32(pos+42),compressed=u32(pos+20),sizeOut=u32(pos+24),decoded=name;
       for(let p=start+length;p+4<=after;){
         const type=u16(p),n=u16(p+2);p+=4;
         valid(p+n<=after);
-        if(type===1&&local===0xffffffff){
-          const q=p+(u32(pos+24)===0xffffffff?8:0)+(u32(pos+20)===0xffffffff?8:0);
-          valid(q+8<=p+n);local=u64(q);
+        if(type===1){
+          let q=p;
+          if(sizeOut===0xffffffff){valid(q+8<=p+n);sizeOut=u64(q);q+=8;}
+          if(compressed===0xffffffff){valid(q+8<=p+n);compressed=u64(q);q+=8;}
+          if(local===0xffffffff){valid(q+8<=p+n);local=u64(q);}
         }
         if(type===0x7075){
           valid(n>=5);
@@ -348,6 +350,19 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
       local+=prefix;
       valid(local>=0&&local+30+length<=end-size&&u32(local)===0x04034b50);
       valid(u16(local+26)===length&&raw.every((b,i)=>b===bytes[local+30+i]));
+      const crc=u32(pos+16),localCRC=u32(local+14),streaming=u16(pos+8)&8;
+      assert((u16(local+6)&8)===streaming&&(localCRC===crc||(streaming&&localCRC===0)),
+        "补丁 ZIP 成员 CRC 不一致");
+      assert(u16(pos+10)!==0||compressed===sizeOut,"补丁 ZIP 未压缩成员长度不一致");
+      if(streaming){
+        // Compare sizes too, since a CRC can equal the optional signature.
+        const d=local+30+length+u16(local+28)+compressed,limit=end-size;
+        const matches=i=>i+12<=limit&&u32(i)===crc&&(
+          (u32(i+4)===compressed&&u32(i+8)===sizeOut)||
+          (i+20<=limit&&u64(i+4)===compressed&&u64(i+12)===sizeOut));
+        assert(matches(d)||(d+4<=limit&&u32(d)===0x08074b50&&matches(d+4)),
+          "补丁 ZIP 数据描述符 CRC 或长度不一致");
+      }
       valid(key===name||key===decoded);
       const attrs=u32(pos+38),isDir=(attrs&16)||(bytes[pos+5]===3&&(attrs&0x40000000));
       valid(!isDir||!required(decoded));
@@ -375,7 +390,7 @@ export function createKit(pngModule, Zip, validateJSON, regionsJSON) {
     };
     try{await zip.loadAsync(bytes,{checkCRC32:true,decodeFileName:legacyName});}
     finally{delete zip.file;}
-    checkMemberNames(bytes,names);
+    checkMemberHeaders(bytes,names);
     const mf=zip.file("patch.json");assert(mf,"补丁中缺少 patch.json");
     const meta=JSON.parse(await mf.async("string"));
     assert(meta.format===patchFormat && /^[a-f0-9]{64}$/.test(meta.base) && /^[a-f0-9]{64}$/.test(meta.target) && Array.isArray(meta.pages),"补丁头无效");

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 MODULES = {
-    "Kleinrat/atlaspatch": ("0.8.3", "MIT"),
+    "Kleinrat/atlaspatch": ("0.8.4", "MIT"),
     "mizchi/atlas": ("0.7.2", "Apache-2.0"),
     "moonbitstack/moongfx": ("0.2.2", "Apache-2.0"),
     "moonbitstack/moonimage": ("0.3.1", "Apache-2.0"),

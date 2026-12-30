@@ -40,6 +40,7 @@ jobs:
           moon update
           python3 examples/interop/run.py "$RUNNER_TEMP/glyphs"
           python3 examples/downstream/run.py "$RUNNER_TEMP/downstream" --local
+          python3 examples/upstream/run.py "$RUNNER_TEMP/canvas"
           (cd examples/metal/migration/grid && moon check --target js --deny-warn && moon build --release --target js)
           node --test examples/metal/migration/*.test.mjs
           (
@@ -67,12 +68,14 @@ jobs:
         run: python3 cli/atlaspatch.py deliver studio/examples/before studio/examples/after
       # Keep all offline pages on the same distributed engine. Rebuilding
       # with a newer compiler below must not change only the game on Pages.
-      - name: Stage the three verified offline pages
+      - name: Stage the five verified offline pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           mkdir -p "$RUNNER_TEMP/atlas-pages"
           cp studio/AtlasPatch-Arcade.html "$RUNNER_TEMP/atlas-pages/arcade.html"
           cp out/AtlasPatch-Migration.html "$RUNNER_TEMP/atlas-pages/migration.html"
+          cp out/AtlasPatch-Harbor.html "$RUNNER_TEMP/atlas-pages/harbor.html"
+          cp out/AtlasPatch-Devices.html "$RUNNER_TEMP/atlas-pages/devices.html"
           cp studio/AtlasPatch-Studio.html "$RUNNER_TEMP/atlas-pages/index.html"
       - name: Rebuild compiler output and verify its public interface
         run: |
@@ -163,6 +166,12 @@ jobs:
           python tests/test_reclaim.py
           python examples/webgl/build_migration.py
           node --test studio/tests/cli-paths.test.mjs studio/tests/migration.test.mjs studio/tests/reclaim.test.mjs studio/tests/refresh_grid.test.mjs
+      - name: Check the map editor and device report verifier
+        run: |
+          python -X utf8 examples/harbor/build.py
+          python -X utf8 examples/devices/build.py
+          node --test examples/harbor/test.mjs
+          python -B examples/devices/test_verify.py
       - name: Build offline Arcade
         run: python studio/build.py --arcade
       - name: Test offline Arcade

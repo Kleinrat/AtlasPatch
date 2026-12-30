@@ -4,3 +4,10 @@ studio/vendor/** linguist-vendored=true
 examples/icons/consumer/kernel.mjs linguist-generated=true
 examples/icons/fixtures/*.pngs -text
 examples/icons/fixtures/*.json -text
+# Keep the offline workload fingerprint stable on checkouts with CRLF conversion.
+cli/engine.mjs text eol=lf
+examples/webgl/renderer.mjs text eol=lf
+examples/webgl/migration.mjs text eol=lf
+examples/webgl/migration-scene.mjs text eol=lf
+examples/devices/app.mjs text eol=lf
+examples/devices/index.template.html text eol=lf

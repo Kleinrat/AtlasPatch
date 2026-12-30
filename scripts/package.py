@@ -40,7 +40,7 @@ def build(output):
 
 
 def build_snapshot(output, revision, snapshot, *, candidate=False):
-    """Render all three offline pages from one immutable source archive."""
+    """Render the offline pages from one immutable source archive."""
     flags = ["--candidate"] if candidate else []
     output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output, prefix=".atlaspatch-release-") as tmp:
@@ -58,7 +58,8 @@ def build_snapshot(output, revision, snapshot, *, candidate=False):
         subprocess.run([sys.executable, "studio/build.py", *flags], cwd=source, check=True)
         subprocess.run([sys.executable, "studio/build.py", "--arcade", *flags], cwd=source, check=True)
         subprocess.run([sys.executable, "examples/webgl/build_migration.py", *flags], cwd=source, check=True)
-        html = source / "studio" / "AtlasPatch-Studio.html"
+        for example in ("harbor", "devices"):
+            subprocess.run([sys.executable, f"examples/{example}/build.py"], cwd=source, check=True)
         bundle = staging / (label + ".zip")
         with ZipFile(bundle, "w") as archive:
             for file in sorted(source.rglob("*")):
@@ -69,15 +70,15 @@ def build_snapshot(output, revision, snapshot, *, candidate=False):
                     entry.create_system = 3
                     entry.external_attr = (0o100755 if relative in executables else 0o100644) << 16
                     archive.writestr(entry, file.read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=9)
-        viewer = staging / ("AtlasPatch-Studio-" + version[1] + ".html")
-        shutil.copyfile(html, viewer)
-        game = staging / ("AtlasPatch-Arcade-" + version[1] + ".html")
-        shutil.copyfile(source / "studio" / "AtlasPatch-Arcade.html", game)
-        migration = staging / ("AtlasPatch-Migration-" + version[1] + ".html")
-        shutil.copyfile(source / "out" / "AtlasPatch-Migration.html", migration)
+        artifacts = [bundle]
+        for app in ("Studio", "Arcade", "Migration", "Harbor", "Devices"):
+            folder = "studio" if app in ("Studio", "Arcade") else "out"
+            page = staging / f"AtlasPatch-{app}-{version[1]}.html"
+            shutil.copyfile(source / folder / f"AtlasPatch-{app}.html", page)
+            artifacts.append(page)
         sums = staging / "SHA256SUMS"
-        sums.write_text("".join(f"{sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in (bundle, viewer, game, migration)), encoding="utf-8")
-        for file in (bundle, viewer, game, migration, sums):
+        sums.write_text("".join(f"{sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in artifacts), encoding="utf-8")
+        for file in [*artifacts, sums]:
             file.replace(output / file.name)
         print(f"{label} from {revision} -> {output.resolve()}")
 

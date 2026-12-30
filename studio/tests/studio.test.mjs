@@ -181,20 +181,43 @@ test("built offline UI: all scenes, policies, patch replay, imports, errors, exp
   await get("verify").click();assert.match(get("message").textContent,/校验通过/);
 });
 
+async function patchImportChecks(){
+  const {get,downloads}=await openStudio();
+  async function save(id,file){
+    assert.equal(get(id).disabled,false);
+    downloads.delete(file);
+    await get(id).click();
+    return Buffer.from(await downloads.get(file).arrayBuffer());
+  }
+  const send=bytes=>get("patchFile").onchange({target:{value:"selected",files:[
+    {name:"update.atpatch",arrayBuffer:async()=>Uint8Array.from(bytes).buffer}
+  ]}});
+  const patch=await save("savePatch","update.atpatch");
+  const expected=await save("saveTarget","target-atlas.zip");
+  // Same base, different target. A failed import must not replace this replay.
+  await get("scenarios").children.find(b=>b.dataset.key==="theme").click();
+  await get("verify").click();
+  const previous=await save("saveReplay","replayed-atlas.zip");
+  assert.notDeepEqual(previous,expected);
+  async function reject(bytes,reason,detail){
+    await send(bytes);
+    assert.match(get("message").textContent,reason,detail);
+    assert.equal(get("sourceTag").textContent,"内置样例");
+    assert.deepEqual(await save("saveTarget","target-atlas.zip"),previous);
+    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),previous);
+    assert.equal(get("patchFile").disabled,false);
+  }
+  async function retry(bytes){
+    await send(bytes);
+    assert.match(get("message").textContent,/成功回放/);
+    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),expected);
+  }
+  return {patch,reject,retry};
+}
+
 for(const name of ["patch.json","p0-0.png"]){
   test("offline Studio rejects duplicate ZIP member "+name+" and keeps the previous replay",async()=>{
-    const {get,downloads}=await openStudio();
-    async function save(id,file){
-      assert.equal(get(id).disabled,false);
-      downloads.delete(file);
-      await get(id).click();
-      return Buffer.from(await downloads.get(file).arrayBuffer());
-    }
-    const send=bytes=>get("patchFile").onchange({target:{value:"selected",files:[
-      {name:"update.atpatch",arrayBuffer:async()=>Uint8Array.from(bytes).buffer}
-    ]}});
-    const patch=await save("savePatch","update.atpatch");
-    const expected=await save("saveTarget","target-atlas.zip");
+    const {patch,reject,retry}=await patchImportChecks();
     // JSZip keys entries by name. Rename an equal-length alias in both headers
     // after writing so both entries have valid CRCs and identical contents.
     const zip=await Zip.loadAsync(patch),alias="~"+name.slice(1);
@@ -204,28 +227,42 @@ for(const name of ["patch.json","p0-0.png"]){
     assert.ok(local>=0&&central>local);
     duplicate.write(name,local);duplicate.write(name,central);
 
-    // Same base, different target. Accepting either copy would replace the replay.
-    await get("scenarios").children.find(b=>b.dataset.key==="theme").click();
-    await get("verify").click();
-    const previous=await save("saveReplay","replayed-atlas.zip");
-    assert.notDeepEqual(previous,expected);
-    await send(duplicate);
-    assert.match(get("message").textContent,/重复|重名/);
-    assert.equal(get("sourceTag").textContent,"内置样例");
-    assert.deepEqual(await save("saveTarget","target-atlas.zip"),previous);
-    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),previous);
-    assert.equal(get("patchFile").disabled,false);
+    await reject(duplicate,/重复|重名/);
     const single=await Zip.loadAsync(patch);
     const payload=await single.file(name).async("uint8array");
     single.remove(name);
     single.file((name==="patch.json"?"./":"dir/../")+name,payload,{createFolders:false});
-    await send(await single.generateAsync({type:"nodebuffer"}));
-    assert.match(get("message").textContent,/成员路径不规范/);
-    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),previous);
-    assert.equal(get("patchFile").disabled,false);
-    await send(patch);
-    assert.match(get("message").textContent,/成功回放/);
-    assert.deepEqual(await save("saveReplay","replayed-atlas.zip"),expected);
+    await reject(await single.generateAsync({type:"nodebuffer"}),/成员路径不规范/);
+    await retry(patch);
+  });
+}
+
+for(const name of ["p0-0.png","notes.txt"]){
+  test("offline Studio rejects ZIP CRC corruption in "+name+" and keeps the previous replay",async()=>{
+    const {patch,reject,retry}=await patchImportChecks();
+    const zip=await Zip.loadAsync(patch);
+    zip.file("notes.txt","unreferenced attachment");
+    const valid=await zip.generateAsync({type:"nodebuffer",compression:"STORE"});
+    const central=valid.lastIndexOf(name)-46;
+    assert.equal(valid.readUInt32LE(central),0x02014b50);
+    const local=valid.readUInt32LE(central+42);
+    assert.equal(valid.readUInt32LE(local),0x04034b50);
+    const data=local+30+valid.readUInt16LE(local+26)+valid.readUInt16LE(local+28);
+    for(const [field,offset] of [["payload",data],["central CRC",central+16],["local CRC",local+14]]){
+      const damaged=Buffer.from(valid);
+      damaged[offset]^=1;
+      await reject(damaged,/CRC/i,name+" with corrupt "+field);
+    }
+    // Bit 3 permits a zero local CRC followed by a data descriptor.
+    const streamed=await zip.generateAsync({type:"nodebuffer",compression:"DEFLATE",streamFiles:true});
+    const descriptor=streamed.indexOf(Buffer.from("PK\x07\x08"),streamed.indexOf(name));
+    assert.ok(descriptor>=0);
+    assert.equal(streamed.readUInt32LE(descriptor+4),valid.readUInt32LE(central+16));
+    const damaged=Buffer.from(streamed);
+    damaged[descriptor+4]^=1;
+    await reject(damaged,/CRC/i,name+" with corrupt descriptor CRC");
+    await retry(valid);
+    await retry(streamed);
   });
 }
 

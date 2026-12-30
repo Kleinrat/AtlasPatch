@@ -8,8 +8,10 @@ import os
 from pathlib import Path
 import re
 import shutil
+from struct import pack
 from tempfile import SpooledTemporaryFile, TemporaryDirectory
-from zipfile import BadZipFile, ZipFile, ZipInfo
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
+from zlib import error as ZlibError
 
 from atlas_io import FORMAT as ATLAS_FORMAT
 from atlas_io import decode_json, diff_layout, engine_session, load_manifest, new_directory, read_page, read_rgba, write_manifest
@@ -255,7 +257,32 @@ def _check_member_path(name):
         raise ValueError("noncanonical patch entry")
 
 
-def _check_member_names(archive):
+def _check_member_crc(archive, info, header):
+    # For streaming writers bit 3 moves the CRC to a descriptor immediately
+    # after the compressed data. Its four-byte signature is optional.
+    streaming = info.flag_bits & 8
+    local = int.from_bytes(header[14:18], "little")
+    if (header[6] & 8) != streaming or (local != info.CRC and not (streaming and local == 0)):
+        raise BadZipFile("inconsistent ZIP member CRC")
+    if info.compress_type == ZIP_STORED and info.compress_size != info.file_size:
+        raise BadZipFile("inconsistent stored member size")
+    if streaming:
+        archive.fp.seek(int.from_bytes(header[28:30], "little") + info.compress_size, 1)
+        # The CRC itself can equal the signature. Match the sizes too, for
+        # both classic descriptors and writers reserving ZIP64 up front.
+        record = archive.fp.read(24)
+        fields = (info.CRC, info.compress_size, info.file_size)
+        formats = ["<IQQ"]
+        if max(fields[1:]) <= 0xffffffff:
+            formats.append("<III")
+        for fmt in formats:
+            expected = pack(fmt, *fields)
+            if record.startswith((expected, b"PK\x07\x08" + expected)):
+                return
+        raise BadZipFile("inconsistent ZIP descriptor CRC or size")
+
+
+def _check_member_headers(archive):
     # zipfile versions differ on Unicode Path (0x7075). Validate both spellings
     # without allowing an attachment to become a manifest or a tile by alias.
     raw_seen, decoded_seen, keys = set(), set(), set()
@@ -263,13 +290,16 @@ def _check_member_names(archive):
         name = decoded = info.orig_filename
         _check_member_path(name)
         raw = name.encode("utf-8" if info.flag_bits & 0x800 else "cp437")
-        # zipfile checks local names on read, but unused attachments are never read.
+        # Check the local record as well as the central directory.
         archive.fp.seek(info.header_offset)
         header = archive.fp.read(30)
         length = int.from_bytes(header[26:28], "little")
         if (len(header) != 30 or header[:4] != b"PK\x03\x04" or length != len(raw)
                 or archive.fp.read(length) != raw):
             raise ValueError("inconsistent ZIP member name")
+        _check_member_crc(archive, info, header)
+        if info.flag_bits & 1:
+            raise ValueError("encrypted patch entries are not supported")
         extra = info.extra
         pos = 0
         while pos + 4 <= len(extra):
@@ -300,6 +330,27 @@ def _check_member_names(archive):
         keys.add(key)
 
 
+def _check_attachments(archive, pages):
+    referenced = {rect["file"] for rects in pages.values() for rect in rects}
+    referenced.add("patch.json")
+    for info in archive.infolist():
+        if info.filename not in referenced:
+            # Read to EOF for zipfile's CRC check, without retaining attachments.
+            with archive.open(info) as member:
+                while member.read(64 * 1024):
+                    pass
+
+
+def _read_patch_tile(archive, rect):
+    # Seeking on a stored ZipExtFile can disable its CRC check. Read the
+    # member once in order, then let the PNG decoder seek on a bounded spool.
+    with SeekableSpool(max_size=1024 * 1024) as tile:
+        with archive.open(rect["file"]) as member:
+            shutil.copyfileobj(member, tile, length=64 * 1024)
+        tile.seek(0)
+        return read_rgba(tile, (rect["w"], rect["h"]))
+
+
 def apply_patch(old_dir, patch, dest):
     old = load_manifest(old_dir)
     try:
@@ -307,7 +358,7 @@ def apply_patch(old_dir, patch, dest):
             names = archive.namelist()
             if len({_patch_member_key(name) for name in names}) != len(names):
                 raise ValueError("duplicate patch entry")
-            _check_member_names(archive)
+            _check_member_headers(archive)
             meta = decode_json(archive.read("patch.json"))
             if not isinstance(meta, dict) or meta.get("format") != FORMAT:
                 raise ValueError("unsupported patch format")
@@ -316,6 +367,7 @@ def apply_patch(old_dir, patch, dest):
             new = meta.get("layout")
             diff_layout(old, new)
             pages = patch_pages(meta.get("pages"), new)
+            _check_attachments(archive, pages)
             old_hashes, output_hashes = [], []
             with new_directory(dest) as tmp:
                 for page in range(max(old["pages"], new["pages"])):
@@ -325,8 +377,7 @@ def apply_patch(old_dir, patch, dest):
                     if page >= new["pages"]:
                         continue
                     for rect in pages.get(page, []):
-                        with archive.open(rect["file"]) as file:
-                            canvas.paste(read_rgba(file, (rect["w"], rect["h"])), (rect["x"], rect["y"]))
+                        canvas.paste(_read_patch_tile(archive, rect), (rect["x"], rect["y"]))
                     output_hashes.append(digest(canvas.tobytes()))
                     canvas.save(tmp / f"page-{page}.png")
                 if identity(old, old_hashes) != meta["base"]:
@@ -334,6 +385,6 @@ def apply_patch(old_dir, patch, dest):
                 if identity(new, output_hashes) != meta["target"]:
                     raise ValueError("replayed atlas digest mismatch")
                 write_manifest(tmp, new)
-    except (BadZipFile, KeyError) as exc:
+    except (BadZipFile, KeyError, EOFError, ZlibError, NotImplementedError) as exc:
         raise ValueError(f"invalid or incomplete patch archive: {exc}") from exc
     return dict(pages=new["pages"], verified=True, target=meta["target"])

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>AtlasPatch · WebGL 2 设备对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09131e;color:#f1f6f9;font:16px/1.6 system-ui,sans-serif}
+main{width:min(1080px,92%);margin:4vh auto}header,section{border-bottom:1px solid #304358;padding:20px 0}
+h1{font-size:clamp(1.9rem,4vw,3rem);line-height:1.2;letter-spacing:-.02em;margin:.3em 0}
+h2{font-size:1.25rem;margin:0 0 12px}p{margin:.5em 0;color:#c0d0db}strong,#status{color:#76efd0}
+small{color:#abbfd1}#device{overflow-wrap:anywhere}button,select{border:1px solid #50738a;background:#112437;color:inherit;padding:10px 16px;border-radius:8px;font:inherit}
+button{cursor:pointer}button:disabled{opacity:.52;cursor:default}#start{background:#76efd0;color:#052d32;font-weight:700}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:18px 0}
+.grid{display:grid;grid-template-columns:1fr 38%;gap:26px;align-items:center}
+canvas{width:100%;height:auto;background:#112437;border-radius:12px;image-rendering:pixelated}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left;font-variant-numeric:tabular-nums}
+td,th{border-bottom:1px solid #304358;padding:12px 8px}th{color:#abbfd1;font-size:.85rem}td{font-size:.94rem}
+@media(max-width:730px){.grid{display:block}canvas{margin-top:12px}main{margin:0 auto}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<strong>AtlasPatch <!--VERSION--> · WebGL 2</strong>
+<h1>复制旧纹理，还是重新上传？</h1>
+<p>同一批货物，同一目标布局。每对测试只改变是否允许复制。两条路径都绘制 32 件货物，并核对图页和最终画面。</p>
+</header>
+<section class="grid">
+<div>
+<h2>在本机运行</h2>
+<p>按清仓、清仓并换色、重复应用的顺序，各测两批。每批预热一对，正式样本轮换先后顺序。请让页面保持前台。</p>
+<div class="controls">
+<label>每批 <select id="pairs"><option value="2">2 对 · 快检</option><option value="20" selected>20 对</option><option value="100">100 对</option></select></label>
+<button id="start">开始配对</button>
+<button id="save" disabled>导出 JSON</button>
+</div>
+<p id="status" role="status">准备就绪</p>
+<small id="device">离线运行。报告只记录浏览器名称与主版本、渲染器和测试数据。</small>
+</div>
+<canvas id="field" width="960" height="480" aria-label="本次测试实际绘制的货物"></canvas>
+</section>
+<section>
+<h2>每批耗时与传输</h2>
+<p>耗时依次为 P50 / P95 / P99，单位为毫秒。字节数依次为纹理复制 / CPU 上传。</p>
+<div class="scroll">
+<table>
+<thead><tr><th>场景 · 批次</th><th>允许复制（ms）</th><th>禁用复制（ms）</th><th>允许复制较快</th><th>允许复制（B）</th><th>禁用复制（B）</th></tr></thead>
+<tbody id="results"></tbody>
+</table>
+</div>
+<p>每批少于 20 对时不显示 P95，少于 100 对时不显示 P99。任何失败都会停止测试，整份结果无效。</p>
+</section>
+<p>计时包括目标准备、迁移规划、传输、同步读回、绘制和校验。每次另读回图页 8,192 B 和画面 1,843,200 B。仅适用于这个小型工作负载，无法推算游戏帧率。</p>
+<small>软件渲染与隐藏后端应单独报告。同一台机器上的不同浏览器无法证明跨设备结果。数据仅在点击导出时保存。</small>
+</main>
+<script type="text/plain" id="third-party-notices"><!--NOTICES--></script>
+<script type="module">
+/*APP*/
+</script>
+</body>
+</html>

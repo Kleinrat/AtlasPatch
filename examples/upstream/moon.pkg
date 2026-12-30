@@ -1,0 +1,10 @@
+import {
+  "example/atlas-canvas/adapter",
+  "mizchi/atlas" @host,
+  "mizchi/canvas",
+  "mizchi/image",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")

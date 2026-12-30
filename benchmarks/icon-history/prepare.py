@@ -19,9 +19,9 @@ for name in ["moon.pkg", "capture.mbt", "view.mbt", "reuse.mbt", "reuse_wbtest.m
     shutil.copyfile(package / "examples/interop/consumer" / name, adapter / name)
 (adapter / "moon.mod").write_text(
     """name = "example/atlas-interop"
-version = "0.8.3"
+version = "0.8.4"
 import {
-  "Kleinrat/atlaspatch@0.8.3",
+  "Kleinrat/atlaspatch@0.8.4",
   "mizchi/atlas@0.7.2",
   "moonbitlang/x@0.5.7",
 }

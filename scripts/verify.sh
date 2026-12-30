@@ -69,6 +69,10 @@ test_release() {
   python3 studio/build.py "$@"
   python3 studio/build.py --arcade "$@"
   python3 examples/webgl/build_migration.py "$@"
+  python3 examples/harbor/build.py
+  python3 examples/devices/build.py
+  "${ATLASPATCH_NODE:-node}" --test examples/harbor/test.mjs
+  python3 -B examples/devices/test_verify.py
   "${ATLASPATCH_NODE:-node}" --test studio/tests/*.test.mjs
 }
 

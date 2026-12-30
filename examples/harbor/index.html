@@ -1,0 +1,89 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>潮汐港 · AtlasPatch 海岸地图编辑器</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#10383b;--muted:#4a6969;--line:#cddfd8;--green:#096754;--paper:#fffefa}
+body{margin:0;background:#eef3ed;color:var(--ink);font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+button,input{font:inherit;color:inherit}button{background:var(--paper);border:1px solid #bad1c8;border-radius:9px;padding:7px 13px;font-size:14px;font-weight:600;cursor:pointer;transition:background .12s}
+button:not(:disabled):hover{background:#ddf4e9;border-color:#51aa94}
+button:disabled{opacity:.5;cursor:default}button:focus-visible,canvas:focus-visible{outline:3px solid #df702e;outline-offset:2px}
+header,.row,.tool,.brand,.wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}main,header{max-width:1480px;margin:auto;padding:0 4vw}
+header{padding-block:18px;border-bottom:1px solid #c4d8ce}.brand{font-weight:750;font-size:20px;letter-spacing:-.5px}
+.brand svg{display:block;width:34px;height:34px}.brand small{border-left:1px solid #aac5b9;padding-left:13px;margin-left:4px;font-size:14px;letter-spacing:.5px}
+main{padding-block:24px}h1,h2,p{margin:0}h1{font-size:clamp(26px,2.3vw,34px);line-height:1.24;letter-spacing:1px}h2{font-size:17px}
+p,small,summary,footer{color:var(--muted)}small,.small,footer{font-size:13px} .lead{margin:7px 0 0}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;margin-top:20px;align-items:start}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:15px;overflow:hidden;box-shadow:0 3px 4px #18342a06}
+.mapbar,.palette,aside,.info{padding:16px 18px}.mapbar{padding-block:12px}
+.mapbar button,.tool button{padding:5px 10px;font-size:13px}
+.map{position:relative;isolation:isolate;cursor:crosshair;background:#1597b2;aspect-ratio:2;touch-action:none;overflow:hidden}
+canvas{image-rendering:pixelated;vertical-align:middle}.map canvas{width:100%;height:100%;position:absolute;inset:0}
+#overlay{pointer-events:none}.grid:after{content:"";position:absolute;inset:0;pointer-events:none;background-size:calc(100% / 30) calc(100% / 15);background-image:linear-gradient(to right,#efffff63 1px,transparent 1px),linear-gradient(to bottom,#efffff63 1px,transparent 1px)}
+#coords,output,.value,dd,#rev{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;font-variant-numeric:tabular-nums}
+#coords{color:var(--muted);font-size:13px}.tab[aria-selected=true],button[aria-pressed=true]{background:#e1f3e9;color:#095844;border-color:#69ac92}
+.palette{padding-block:14px}.tray{display:grid;grid-template-columns:repeat(16,1fr);gap:6px;padding:13px 1px 4px}
+.tray button{padding:3px;background:white;line-height:0;border-radius:6px;min-width:0}.tray button[aria-pressed=true]{border-color:#10383b;outline:2px solid #10383b;outline-offset:1px}
+.tray canvas{width:100%;border-radius:3px}#brush{font-size:14px;color:var(--green)}.hint{font-size:13px;margin-top:8px}
+.primary,.primary:not(:disabled):hover{background:var(--green);color:white;border-color:transparent}.primary:not(:disabled):hover{background:#075242}
+aside{display:grid;gap:14px}#texture{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#texture canvas{width:100%;background:#cfe0d8;border-radius:5px}figure{margin:0}figcaption{text-align:center;font:12px/1.6 monospace;color:#4a6969}
+#mode{font-size:12px;font-weight:650;border-radius:16px;padding:3px 10px;background:#d9f3e5;color:#075646}
+#residency{font-size:16px;font-weight:600}#residency strong{font-size:28px;margin-right:4px}#trim{font-size:16px;padding:10px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px;margin:0;font-size:14px}dd,dt{margin:0}dt{color:var(--muted)}dd{text-align:right;font-weight:650}
+hr{width:100%;border:0;border-top:1px solid var(--line);margin:0}
+#state{font-size:14px;color:#155343;padding:10px 12px;background:#e8f6eb;border-radius:8px;min-height:56px}#state[data-state=error]{color:#833418;background:#fff0de}
+#state[data-state=busy]{color:#094e69;background:#e2f3fd}details{font-size:14px}summary{font-weight:600;cursor:pointer}
+details p{margin-block:10px}footer{margin-top:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
+@media(min-width:1550px){header,main{padding-inline:44px}}
+@media(max-width:1160px){.tray{grid-template-columns:repeat(8,1fr)}.tray canvas{max-width:50px}.workspace{grid-template-columns:minmax(0,1fr) 286px}.brand small{display:none}}
+@media(max-width:890px){.workspace{grid-template-columns:1fr}#texture{max-width:340px}header,main{padding:13px 3.5vw}aside{grid-template-columns:1fr 1fr;gap:14px}aside>*{grid-column:1/-1} .lead{font-size:14px}}
+@media(max-width:600px){.brand{font-size:16px}.brand svg{width:28px;height:28px}header{gap:6px}button,.tool button,.mapbar button{font-size:13px;padding:6px 8px}header button{font-size:12px;padding:6px}.wrap,.row,.tool{gap:6px}.mapbar,.palette,aside{padding:11px}.workspace{margin-top:13px;gap:11px}.tray{gap:5px}.tray button{padding:1px}.mapbar h2{font-size:15px}.tray canvas{max-width:none}#coords{display:none}.card{border-radius:11px}.hint{font-size:12px}}
+</style>
+<header>
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#0b695a"/><path fill="#fff7d2" d="M7 8h9v9H7zm0 12h9v9H7zm12 0h10v9H19z"/><path d="M20 9l5-5 6 6-6 6z" fill="#ffb66e"/></svg>AtlasPatch <small>地图编辑器</small></div>
+<div class="wrap"><button id="open">打开工程</button><input id="file" type="file" accept=".json,application/json" hidden>
+<button id="save">保存工程</button><button id="png" class="primary">导出 PNG</button></div>
+</header>
+<main>
+<div class="row"><div><h1>潮汐港</h1><p class="lead">在地图上铺设图块，或先试试精简图集。观察画面不变时，能释放多少纹理页。</p></div>
+<div class="wrap"><button id="undo" title="撤销 Ctrl / ⌘ Z">↶ 撤销</button><button id="redo" title="重做 Ctrl / ⌘ Shift Z">↷ 重做</button><button id="reset">重置地图</button></div></div>
+<div class="workspace">
+<div class="card">
+<div class="row mapbar"><div class="wrap"><h2>海湾地图</h2><small>30 × 15</small><span id="coords"></span></div>
+<div class="tool"><button id="grid" aria-pressed="false">网格</button><button id="night" aria-pressed="false">切到夜景</button></div></div>
+<div class="map" id="map"><canvas id="display" width="960" height="480" tabindex="0" aria-label="海湾地图，用方向键选格，空格落笔"></canvas><canvas id="overlay" width="960" height="480" aria-hidden="true"></canvas></div>
+<section class="palette">
+<div class="row"><div class="tool" id="tabs"></div><strong id="brush"></strong></div>
+<div class="tray" id="tray" role="group" aria-label="选择图块"></div>
+<p class="hint">点击或拖动画笔，右键取样。也可聚焦地图，用方向键移动、空格落笔。精简后仍能使用全部 64 种图块。</p>
+</section>
+</div>
+<aside class="card">
+<div class="row"><h2>实时图集</h2><span id="mode">正在加载</span></div>
+<div class="row"><span id="residency">等待首帧</span><small id="count"></small></div>
+<div id="texture"></div>
+<button class="primary" id="trim">精简图集</button>
+<p id="state" role="status" aria-live="polite">正在载入内嵌 MoonBit 引擎…</p>
+<hr><div class="row"><h2>更新回执</h2><small id="rev"></small></div>
+<dl>
+<dt>搬动图块</dt><dd id="moves">—</dd>
+<dt>整页重传对照</dt><dd id="full">—</dd>
+<dt>实际上传</dt><dd id="upload">—</dd>
+<dt>设备内复制</dt><dd id="copy">—</dd>
+<dt>新增暂存</dt><dd id="staging">—</dd>
+<dt>图页读回</dt><dd id="read">—</dd>
+</dl>
+<div class="wrap"><button id="repeat">重放本次</button><button id="cancel">取消更新</button></div>
+<details><summary>中断演练与计量说明</summary>
+<p><label><input id="reuse" type="checkbox" checked> 允许从旧纹理复制</label>。关闭后将改用 CPU 上传填充新页。小图整块上传有时更快。</p>
+<p>尝试损坏的内容键，或在 WebGL 更新时断开设备。当前地图会保留，设备恢复后可重试。</p>
+<div class="wrap"><button id="broken">测试损坏输入</button><button id="loss">模拟设备丢失</button></div>
+<p>每页 128 × 128 像素，RGBA8。仅计纹理有效字节，不含驱动开销。整页对照是假定全部目标页都重传的字节数。每次至多搬 2 块，复制、上传、读回合计每帧上限 32 KiB。画面校验另读回 1,843,200 B。回执仅记录上次成功切换。</p>
+</details>
+</aside>
+</div>
+<footer class="row"><span>AtlasPatch · 离线运行，工程只保存在你下载的文件中。</span><details><summary>开源许可</summary><pre><!--NOTICES--></pre></details></footer>
+</main>
+<script type="module">/*APP*/</script></html>

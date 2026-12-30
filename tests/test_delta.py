@@ -11,7 +11,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 import warnings
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from PIL import Image
 
@@ -223,6 +223,64 @@ class TransferTests(unittest.TestCase):
                         self.assertEqual(dest.exists(), ok)
                         if ok:
                             self.assert_same_atlas(examples / "after", dest)
+
+    def test_both_clis_check_crc_for_tiles_and_unreferenced_attachments(self):
+        class StreamingBuffer(BytesIO):
+            def seek(self, *args):
+                raise OSError("streaming writer")
+
+        examples = ROOT / "studio/examples"
+        with ZipFile(examples / "sample-update.atpatch") as archive:
+            entries = {name: archive.read(name) for name in archive.namelist()}
+        tile = json.loads(entries["patch.json"])["pages"][0]["rects"][0]["file"]
+        attachment = "notes/readme.txt"
+        entries[attachment] = b"extra" * 15000  # Cross a 64 KiB read boundary.
+        hosts = ([sys.executable, ROOT / "cli/atlaspatch.py"],
+                 [os.environ.get("ATLASPATCH_NODE", "node"), ROOT / "studio/cli/atlas-delta.mjs"])
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            patch = root / "update.atpatch"
+            for method in (ZIP_STORED, ZIP_DEFLATED):
+                for streamed in (False, True):
+                    buf = StreamingBuffer() if streamed else BytesIO()
+                    with ZipFile(buf, "w", compression=method) as archive:
+                        for name, data in entries.items():
+                            archive.writestr(name, data)
+                    valid = buf.getvalue()
+                    for name in (tile, attachment):
+                        # All names in this fixture are ASCII, with no extra fields.
+                        info = archive.getinfo(name)
+                        local = info.header_offset
+                        central = valid.rindex(name.encode(), archive.start_dir) - 46
+                        self.assertEqual(valid[central:central+4], b"PK\x01\x02")
+                        if streamed:
+                            descriptor = local + 30 + len(name) + info.compress_size
+                            self.assertEqual(valid[descriptor:descriptor+4], b"PK\x07\x08")
+                            cases = {"descriptor": [descriptor+4]}
+                        else:
+                            # Wrong but mutually consistent headers require reading
+                            # the actual member to EOF, even for an unused file.
+                            cases = {"both": [local+14, central+16], "local": [local+14]}
+                        for field, offsets in cases.items():
+                            damaged = bytearray(valid)
+                            for offset in offsets:
+                                damaged[offset] ^= 1
+                            patch.write_bytes(damaged)
+                            for cli in hosts:
+                                with self.subTest(method=method, name=name, field=field, host=cli[0]):
+                                    result = subprocess.run([*cli, "apply", examples / "before", patch, root / "out"],
+                                                            capture_output=True)
+                                    self.assertEqual(result.returncode, 1, result.stderr)
+                                    self.assertIn(b"CRC", result.stderr)
+                                    self.assertNotIn(b"Traceback", result.stderr)
+                                    self.assertEqual(list(root.iterdir()), [patch])
+                    patch.write_bytes(valid)
+                    for cli in hosts:
+                        subprocess.run([*cli, "apply", examples / "before", patch, root / "out"],
+                                       check=True, capture_output=True)
+                        self.assert_same_atlas(examples / "after", root / "out")
+                        shutil.rmtree(root / "out")
 
     def test_both_clis_reject_duplicate_patch_members_before_replay(self):
         examples = ROOT / "studio/examples"
